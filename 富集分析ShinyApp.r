@@ -1,5 +1,5 @@
 # 富集分析自助分析平台
-# version 1.3.0
+# version 1.3.1
 # last update: 2026/3/27
 # Author: Yuntao Zhu
 # 作者：朱云涛
@@ -136,6 +136,7 @@ ui <- dashboardPage(
             selectInput("species", "选择注释数据库：",
                        choices = species_choices,
                        selected = default_species),
+            verbatimTextOutput("species_id_hint"),
             
             br(),
             actionButton("confirm_input", "确认输入", class = "btn-primary btn-lg"),
@@ -329,6 +330,15 @@ ui <- dashboardPage(
             div(
               style = "padding: 20px;",
               
+              h3("v1.3.1", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
+              h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
+              tags$ul(
+                style = "font-size: 15px; line-height: 1.8;",
+                tags$li("修复GO富集分析在基因ID与注释库不匹配时只返回空结果的问题，新增重叠检查与明确提示"),
+                tags$li("选择注释数据库后显示该库部分序列ID示例，便于核对输入格式")
+              ),
+              br(),
+
               h3("v1.3.0", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
               h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
               tags$ul(
@@ -521,7 +531,7 @@ ui <- dashboardPage(
       div(
         style = "max-width: 1200px; margin: 0 auto;",
         h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #ecf0f1;"),
-        p("版本：1.3.0  | 日期：2026/3/27"),
+        p("版本：1.3.1  | 日期：2026/3/27"),
         p("作者：朱云涛 | 北京林业大学园林学院")
       )
     )
@@ -558,6 +568,60 @@ server <- function(input, output, session) {
 
     get(db, envir = asNamespace(db))
   }
+
+  resolve_go_keytype <- function(orgdb) {
+    available_keytypes <- keytypes(orgdb)
+    preferred_keytypes <- c("GID", "GENEID", "SYMBOL", "ENSEMBL", "ENTREZID")
+    matched <- preferred_keytypes[preferred_keytypes %in% available_keytypes]
+    if (length(matched) > 0) {
+      return(matched[[1]])
+    }
+    available_keytypes[[1]]
+  }
+
+  annotation_cache <- reactiveValues(ids = list(), keytype = list())
+
+  get_annotation_info <- function(db) {
+    if (!is.null(annotation_cache$ids[[db]]) && !is.null(annotation_cache$keytype[[db]])) {
+      return(list(
+        ids = annotation_cache$ids[[db]],
+        keytype = annotation_cache$keytype[[db]]
+      ))
+    }
+
+    orgdb <- get_orgdb(db)
+    selected_keytype <- resolve_go_keytype(orgdb)
+    all_ids <- AnnotationDbi::keys(orgdb, keytype = selected_keytype)
+    all_ids <- unique(all_ids[!is.na(all_ids) & all_ids != ""])
+
+    annotation_cache$ids[[db]] <- all_ids
+    annotation_cache$keytype[[db]] <- selected_keytype
+
+    list(ids = all_ids, keytype = selected_keytype)
+  }
+
+  output$species_id_hint <- renderText({
+    req(input$species)
+
+    hint <- tryCatch({
+      anno_info <- get_annotation_info(input$species)
+      id_preview <- head(anno_info$ids, 6)
+      preview_text <- if (length(id_preview) > 0) {
+        paste(id_preview, collapse = ", ")
+      } else {
+        "当前数据库未检索到可用序列ID"
+      }
+      paste0(
+        "格式提示（", map_species(input$species), "）\n",
+        "建议使用与注释数据库一致的ID类型：", anno_info$keytype, "\n",
+        "序列ID示例：", preview_text
+      )
+    }, error = function(e) {
+      paste0("格式提示读取失败：", e$message)
+    })
+
+    hint
+  })
   
   # 数据导入
   observeEvent(input$confirm_input, {
@@ -725,13 +789,30 @@ server <- function(input, output, session) {
         incProgress(0.3, detail = "准备分析...")
         
         orgdb <- get_orgdb(input$species)
+        anno_info <- get_annotation_info(input$species)
+        overlap_ids <- intersect(values$gene_ids, anno_info$ids)
+
+        if (length(overlap_ids) == 0) {
+          db_preview <- paste(head(anno_info$ids, 6), collapse = ", ")
+          showNotification(
+            paste0(
+              "GO富集未运行：输入基因ID与所选数据库无重叠（keyType=", anno_info$keytype, "）。",
+              "请核对ID格式。数据库示例ID：", db_preview
+            ),
+            type = "warning",
+            duration = 10
+          )
+          values$go_result <- NULL
+          return()
+        }
         
         incProgress(0.6, detail = "运行GO富集...")
         
         go_result <- enrichGO(
-          gene = values$gene_ids,
+          gene = overlap_ids,
           OrgDb = orgdb,
-          keyType = "GID",
+          keyType = anno_info$keytype,
+          universe = anno_info$ids,
           ont = "ALL",
           pAdjustMethod = "BH",
           pvalueCutoff = 1,
@@ -762,7 +843,14 @@ server <- function(input, output, session) {
           })
           
           if (is.null(go_df) || nrow(go_df) == 0) {
-            showNotification("未发现任何GO富集结果。可能原因：输入基因数量过少、基因ID格式不匹配或该数据库背景基因注释不足", type = "warning", duration = 8)
+            showNotification(
+              paste0(
+                "未发现任何GO富集结果。参与分析基因数：", length(overlap_ids),
+                "（与数据库重叠后）。可能原因：可注释GO条目不足或富集信号较弱"
+              ),
+              type = "warning",
+              duration = 8
+            )
             values$go_result <- NULL
           } else {
             values$go_result <- go_df
