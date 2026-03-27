@@ -1,5 +1,5 @@
 # 富集分析自助分析平台
-# version 1.3.1
+# version 1.3.2
 # last update: 2026/3/27
 # Author: Yuntao Zhu
 # 作者：朱云涛
@@ -330,6 +330,15 @@ ui <- dashboardPage(
             div(
               style = "padding: 20px;",
               
+              h3("v1.3.2", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
+              h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
+              tags$ul(
+                style = "font-size: 15px; line-height: 1.8;",
+                tags$li("修复绘图模块阈值筛选逻辑：P值阈值改为按pvalue筛选，不再错误使用p.adjust"),
+                tags$li("增强绘图筛选兼容性：当qvalue缺失时自动回退使用p.adjust，减少误判“无可绘制数据”")
+              ),
+              br(),
+
               h3("v1.3.1", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
               h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
               tags$ul(
@@ -531,7 +540,7 @@ ui <- dashboardPage(
       div(
         style = "max-width: 1200px; margin: 0 auto;",
         h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #ecf0f1;"),
-        p("版本：1.3.1  | 日期：2026/3/27"),
+        p("版本：1.3.2  | 日期：2026/3/27"),
         p("作者：朱云涛 | 北京林业大学园林学院")
       )
     )
@@ -1094,9 +1103,20 @@ server <- function(input, output, session) {
         plot_data <- values$kegg_result
       }
       
-      # 数据筛选
+      # 数据筛选：P值阈值使用pvalue；q值优先使用qvalue，不可用时回退到p.adjust
+      p_metric <- if ("pvalue" %in% colnames(plot_data)) {
+        suppressWarnings(as.numeric(plot_data$pvalue))
+      } else {
+        suppressWarnings(as.numeric(plot_data$p.adjust))
+      }
+      q_metric <- if ("qvalue" %in% colnames(plot_data) && any(!is.na(plot_data$qvalue))) {
+        suppressWarnings(as.numeric(plot_data$qvalue))
+      } else {
+        suppressWarnings(as.numeric(plot_data$p.adjust))
+      }
       plot_data <- plot_data %>%
-        dplyr::filter(p.adjust <= input$plot_pval, qvalue <= input$plot_qval)
+        dplyr::mutate(.plot_p = p_metric, .plot_q = q_metric) %>%
+        dplyr::filter(!is.na(.plot_p), !is.na(.plot_q), .plot_p <= input$plot_pval, .plot_q <= input$plot_qval)
 
       # Top-N策略
       if (input$plot_type == "go" && input$go_ontology == "by_ontology") {
@@ -1113,6 +1133,8 @@ server <- function(input, output, session) {
         showNotification("在当前阈值下没有数据可绘制", type = "warning", duration = 5)
         return()
       }
+
+      plot_data <- dplyr::select(plot_data, -dplyr::any_of(c(".plot_p", ".plot_q")))
       
       # 创建图表
       default_title <- if (input$plot_type == "go") {
