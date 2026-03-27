@@ -1,5 +1,10 @@
 # EnrichmentAnalysis 更新日志
 
+## v1.3.1 (2026-03-27)
+- 修复 GO 富集分析中输入基因与注释库 ID 不匹配时仅提示空结果的问题，新增数据库重叠基因检查和更明确的提示信息。
+- GO 富集分析自动识别并使用注释库中可用的 keyType（优先 GID/GENEID/SYMBOL/ENSEMBL/ENTREZID），避免 keyType 固定导致的空结果。
+- 在选择注释数据库后，新增“序列 ID 示例”提示，展示该库部分 ID 供用户核对输入格式。
+
 ## v1.3.0 (2026-03-27)
 - 将物种数据库信息从主程序 R 脚本迁移到 `dataset.config`。
 - Shiny 启动时自动读取 `dataset.config` 元数据并动态加载对应 OrgDb 包。
