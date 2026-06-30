@@ -3,6 +3,8 @@
 这是一个用于非模式物种 GO/KEGG 富集分析的 R Shiny App。
 
 在本地用 makerorgdb 构建物种注释包后，将其配置到 `dataset.config` 中。
+仓库只提供公开模板 `dataset.config.example`；请复制为 `dataset.config` 后填写你的本地 OrgDb 包信息。
+`dataset.config` 会被 git 忽略，避免公开未发表物种、基因组版本或作者等私有元数据。
 
 之后此 App 可以完成 GO/KEGG 富集分析和图表绘制。
 

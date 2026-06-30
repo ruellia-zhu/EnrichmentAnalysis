@@ -1,0 +1,30 @@
+# EnrichmentAnalysis dataset configuration template
+# Copy this file to dataset.config and edit values for your local OrgDb packages.
+# Keep dataset.config private; it may contain unpublished species, genome, or author metadata.
+
+# Add one section per species/database.
+# The section name is used only as a stable local identifier.
+[Example_species]
+
+# Required fields
+package_name=org.Example.eg.db
+display_name=Example species (Example species latin name), genome/reference: Example reference; annotation: 1.0, 2026, Example author
+
+# Optional metadata shown in the app and output tables
+specie_name_cn=示例物种
+specie_name_latin=Example species latin name
+genome_or_reference=Example genome assembly, transcriptome, or publication reference
+anno_version=1.0
+anno_year=2026
+anno_author=Example author
+
+# Add another section if you have more than one local OrgDb package.
+# [Another_species]
+# package_name=org.Another.eg.db
+# display_name=Another species, genome/reference: Example reference; annotation: 1.0, 2026, Example author
+# specie_name_cn=另一示例物种
+# specie_name_latin=Another species latin name
+# genome_or_reference=Example reference
+# anno_version=1.0
+# anno_year=2026
+# anno_author=Example author

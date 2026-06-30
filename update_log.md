@@ -17,4 +17,3 @@
 - 规范 `dataset.config` 的 section 标题命名：属名首字母大写，且标题不再包含版本后缀。
 - 将 `anno_version` 从 `V1/V2` 统一调整为数值版本号 `1.0/2.0`，并同步更新 `display_name` 的版本展示。
 - 主程序文件名去除版本号：`富集分析ShinyAppV1.2.7.r` -> `富集分析ShinyApp.r`。
-

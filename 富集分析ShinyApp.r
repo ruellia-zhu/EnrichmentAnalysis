@@ -24,6 +24,13 @@ library(RColorBrewer)
 library(colourpicker)
 
 load_dataset_config <- function(config_path = "dataset.config") {
+  if (!file.exists(config_path)) {
+    stop(paste0(
+      "未找到", config_path,
+      "。请复制 dataset.config.example 为 dataset.config，并填写本地 OrgDb 包配置。"
+    ))
+  }
+
   lines <- readLines(config_path, encoding = "UTF-8", warn = FALSE)
   lines <- trimws(lines)
   lines <- lines[lines != "" & !startsWith(lines, "#")]
