@@ -1,6 +1,6 @@
 # 富集分析自助分析平台
-# version 1.3.2
-# last update: 2026/3/27
+# version 1.4.0
+# last update: 2026/7/1
 # Author: Yuntao Zhu
 # 作者：朱云涛
 # 物种包设置文件：~/Rscripts/EnrichmentAnalysis/dataset.config
@@ -14,9 +14,12 @@ library(ggplot2)
 library(dplyr)
 library(readr)
 library(readxl)
+library(jsonlite)
 library(stringr)
 library(GO.db)
-library(KEGG.db)
+if (requireNamespace("KEGG.db", quietly = TRUE)) {
+  library(KEGG.db)
+}
 library(clusterProfiler)
 library(AnnotationDbi)
 library(enrichplot)
@@ -70,18 +73,2012 @@ load_dataset_config <- function(config_path = "dataset.config") {
   dataset_meta
 }
 
+`%||%` <- function(x, y) {
+  if (is.null(x) || length(x) == 0 || all(is.na(x))) y else x
+}
+
+nature_palette <- c(
+  blue_main = "#0F4D92",
+  blue_secondary = "#3775BA",
+  teal = "#42949E",
+  green = "#8BCF8B",
+  green_soft = "#DDF3DE",
+  red = "#B64342",
+  red_soft = "#E9A6A1",
+  gold = "#E2B13C",
+  violet = "#9A4D8E",
+  neutral_light = "#CFCECE",
+  neutral_mid = "#767676",
+  neutral_dark = "#272727"
+)
+
+enhanced_group_levels <- c("Up-regulated", "Down-regulated")
+
+enhanced_palette_registry <- function() {
+  list(
+    nature_classic = list(
+      label = "Nature经典蓝红",
+      group = c("Up-regulated" = nature_palette[["red"]], "Down-regulated" = nature_palette[["blue_main"]]),
+      category = c(
+        nature_palette[["blue_main"]], nature_palette[["teal"]], nature_palette[["green"]],
+        nature_palette[["gold"]], nature_palette[["violet"]], nature_palette[["red_soft"]],
+        nature_palette[["blue_secondary"]], nature_palette[["neutral_mid"]]
+      ),
+      category_named = c(
+        BP = nature_palette[["blue_main"]],
+        CC = nature_palette[["teal"]],
+        MF = nature_palette[["green"]]
+      ),
+      significance = c("#FCE5D8", "#F9C4A9", "#F79673", "#E8644A", "#D43B35", "#B7192E", "#8B1026"),
+      selected = nature_palette[["violet"]],
+      total = "#A7A7A7",
+      rich = "#D9D9D9",
+      rich_bg = "#F1F1F1",
+      track_bg = "#EFEFEF",
+      grid = "#D7D7D7",
+      threshold = nature_palette[["gold"]],
+      table_header = "#D9DDE1"
+    ),
+    nature_teal = list(
+      label = "Nature冷调蓝绿",
+      group = c("Up-regulated" = "#A74747", "Down-regulated" = "#155C7A"),
+      category = c("#155C7A", "#288C88", "#76A761", "#B3A14B", "#6C6295", "#B96B5F", "#4D7EA8", "#6F7476"),
+      category_named = c(BP = "#155C7A", CC = "#288C88", MF = "#76A761"),
+      significance = c("#F5E6DC", "#EFC9B2", "#E9A286", "#D5745E", "#B94B48", "#963142", "#6F2036"),
+      selected = "#6C6295",
+      total = "#9DA3A4",
+      rich = "#D5DAD8",
+      rich_bg = "#F1F4F3",
+      track_bg = "#E8EEEE",
+      grid = "#D0D9D8",
+      threshold = "#B89A35",
+      table_header = "#D7E2E0"
+    ),
+    nature_pastel = list(
+      label = "Nature柔和粉蓝",
+      group = c("Up-regulated" = "#9C5665", "Down-regulated" = "#4A5E91"),
+      category = c("#4A5E91", "#6FA0B3", "#96C38D", "#D4A85B", "#A678A4", "#C9827B", "#8B9BC3", "#828282"),
+      category_named = c(BP = "#4A5E91", CC = "#6FA0B3", MF = "#96C38D"),
+      significance = c("#F7E9E4", "#EFCFC8", "#E2ACA5", "#C98280", "#AE5B65", "#8D3C52", "#682B43"),
+      selected = "#A678A4",
+      total = "#A5A5A5",
+      rich = "#DBDCE6",
+      rich_bg = "#F4F4F8",
+      track_bg = "#EEEFF5",
+      grid = "#D7D9E5",
+      threshold = "#BE9B3B",
+      table_header = "#DEE2EC"
+    ),
+    nature_contrast = list(
+      label = "Nature高对比出版",
+      group = c("Up-regulated" = "#943C3C", "Down-regulated" = "#123E68"),
+      category = c("#123E68", "#3E8A93", "#6E9441", "#8A629D", "#B7832E", "#A65064", "#3F6EA3", "#5E5E5E"),
+      category_named = c(BP = "#123E68", CC = "#3E8A93", MF = "#6E9441"),
+      significance = c("#F8E0D2", "#EEB797", "#E18A68", "#C95E4C", "#AD363C", "#881F34", "#62162A"),
+      selected = "#8A629D",
+      total = "#949494",
+      rich = "#D0D0D0",
+      rich_bg = "#F0F0F0",
+      track_bg = "#E7E7E7",
+      grid = "#CDCDCD",
+      threshold = "#B7832E",
+      table_header = "#D5DADF"
+    ),
+    gidio = list(
+      label = "基迪奥风格",
+      group = c("Up-regulated" = "#76106F", "Down-regulated" = "#8088C5"),
+      category = c("#F4C615", "#5EB6E8", "#B9E33F", "#8BC5EC", "#F0A23A", "#99D37E", "#C68AAE", "#9A9A9A"),
+      category_named = c(BP = "#F4C615", CC = "#B9E33F", MF = "#5EB6E8"),
+      significance = c("#F9DFD2", "#F6B79C", "#F38463", "#EF5E43", "#E9362C", "#C80F1D", "#9F0012"),
+      selected = "#76106F",
+      total = "#A3A3A3",
+      rich = "#D8D8D8",
+      rich_bg = "#EFEFEF",
+      track_bg = "#ECECEC",
+      grid = "#D0D0D0",
+      threshold = "#F4C615",
+      table_header = "#D8D8D8"
+    )
+  )
+}
+
+get_enhanced_palette <- function(palette_id = "nature_classic") {
+  registry <- enhanced_palette_registry()
+  if (is.list(palette_id) && !is.null(palette_id$category)) {
+    return(palette_id)
+  }
+  palette_id <- as.character(palette_id %||% "nature_classic")
+  registry[[palette_id]] %||% registry[["nature_classic"]]
+}
+
+enhanced_palette_choices <- function() {
+  registry <- enhanced_palette_registry()
+  labels <- vapply(registry, function(x) x$label, character(1))
+  stats::setNames(names(registry), labels)
+}
+
+hex_luminance <- function(color) {
+  if (is.na(color) || color == "") {
+    return(1)
+  }
+  rgb <- tryCatch(grDevices::col2rgb(color) / 255, error = function(e) matrix(c(1, 1, 1), ncol = 1))
+  channel <- ifelse(rgb <= 0.03928, rgb / 12.92, ((rgb + 0.055) / 1.055) ^ 2.4)
+  as.numeric(0.2126 * channel[1, ] + 0.7152 * channel[2, ] + 0.0722 * channel[3, ])
+}
+
+contrast_ratio <- function(color_a, color_b) {
+  lum_a <- hex_luminance(color_a)
+  lum_b <- hex_luminance(color_b)
+  (max(lum_a, lum_b) + 0.05) / (min(lum_a, lum_b) + 0.05)
+}
+
+contrast_text_color <- function(fill, dark = "#000000", light = "#FFFFFF") {
+  vapply(fill, function(color) {
+    dark_ratio <- contrast_ratio(dark, color)
+    light_ratio <- contrast_ratio(light, color)
+    if (dark_ratio >= light_ratio) dark else light
+  }, character(1), USE.NAMES = FALSE)
+}
+
+enhanced_group_palette <- get_enhanced_palette("nature_classic")$group
+enhanced_category_palette <- get_enhanced_palette("nature_classic")$category
+
+theme_nature_enrichment <- function(base_family = "Arial", base_size = 10) {
+  theme_classic(base_family = base_family, base_size = base_size) +
+    theme(
+      axis.line = element_line(linewidth = 0.35, colour = "black"),
+      axis.ticks = element_line(linewidth = 0.35, colour = "black"),
+      legend.title = element_text(size = base_size - 0.2),
+      legend.text = element_text(size = base_size - 0.8),
+      strip.text = element_text(size = base_size - 0.2, face = "bold"),
+      plot.title = element_text(size = base_size + 1, face = "bold", hjust = 0.5),
+      panel.grid.major.y = element_line(linewidth = 0.2, colour = "#E6E6E6"),
+      panel.grid.minor = element_blank()
+    )
+}
+
+basic_plot_theme <- function(theme_name, base_family = "Arial", base_size = 12) {
+  switch(
+    theme_name,
+    "nature" = theme_nature_enrichment(base_family = base_family, base_size = base_size),
+    "bw" = theme_bw(base_family = base_family, base_size = base_size),
+    "classic" = theme_classic(base_family = base_family, base_size = base_size),
+    "minimal" = theme_minimal(base_family = base_family, base_size = base_size),
+    "gray" = theme_gray(base_family = base_family, base_size = base_size),
+    "light" = theme_light(base_family = base_family, base_size = base_size),
+    "void" = theme_void(base_family = base_family, base_size = base_size),
+    theme_nature_enrichment(base_family = base_family, base_size = base_size)
+  )
+}
+
+get_category_colors <- function(categories, palette = get_enhanced_palette()) {
+  palette <- get_enhanced_palette(palette)
+  categories <- unique(as.character(categories[!is.na(categories) & categories != ""]))
+  if (length(categories) == 0) {
+    return(character())
+  }
+  colors <- rep(NA_character_, length(categories))
+  named_colors <- palette$category_named %||% character()
+  matched <- categories %in% names(named_colors)
+  colors[matched] <- unname(named_colors[categories[matched]])
+  colors[!matched] <- rep(palette$category, length.out = sum(!matched))
+  stats::setNames(colors, categories)
+}
+
+format_class_label <- function(x) {
+  label <- as.character(x)
+  dplyr::recode(
+    label,
+    BP = "Biological Process",
+    CC = "Cellular Component",
+    MF = "Molecular Function",
+    .default = label
+  )
+}
+
+format_percent_axis <- function(x, denominator) {
+  pct <- safe_numeric(x) / denominator * 100
+  ifelse(
+    is.na(pct),
+    "",
+    formatC(pct, format = "fg", digits = 3, drop0trailing = TRUE)
+  )
+}
+
+format_percent_label <- function(x) {
+  x <- safe_numeric(x)
+  ifelse(
+    is.na(x),
+    "",
+    formatC(x, format = "fg", digits = 3, drop0trailing = TRUE)
+  )
+}
+
+nice_percent_breaks <- function(denominator, y_min, y_max, log_axis = FALSE) {
+  if (!is.finite(denominator) || denominator <= 0 || !is.finite(y_max) || y_max <= 0) {
+    return(waiver())
+  }
+  min_pct <- max(0, y_min / denominator * 100)
+  max_pct <- y_max / denominator * 100
+  if (!is.finite(max_pct) || max_pct <= 0) {
+    return(waiver())
+  }
+  if (isTRUE(log_axis)) {
+    lower_power <- floor(log10(max(min_pct, max_pct / 1e4, 1e-4)))
+    upper_power <- ceiling(log10(max_pct))
+    breaks <- 10^(lower_power:upper_power)
+    breaks <- breaks[breaks >= min_pct * 0.999 & breaks <= max_pct * 1.001]
+    if (length(breaks) == 0) {
+      breaks <- pretty(c(min_pct, max_pct), n = 4)
+      breaks <- breaks[breaks > 0 & breaks <= max_pct * 1.001]
+    }
+    return(breaks)
+  }
+  breaks <- pretty(c(0, max_pct), n = 5)
+  breaks[breaks >= 0 & breaks <= max_pct * 1.001]
+}
+
+format_metric_label <- function(metric) {
+  metric <- as.character(metric %||% "pvalue")
+  dplyr::case_when(
+    metric %in% c("pvalue", "p.value", "Pvalue", "PValue") ~ "Pvalue",
+    metric %in% c("qvalue", "q.value", "Qvalue", "QValue") ~ "qvalue",
+    metric %in% c("p.adjust", "padj", "FDR") ~ "FDR",
+    TRUE ~ metric
+  )
+}
+
+nice_axis_upper <- function(x) {
+  x <- safe_numeric(x)[[1]]
+  if (is.na(x) || !is.finite(x) || x <= 0) {
+    return(1)
+  }
+  magnitude <- 10^floor(log10(x))
+  multiplier <- x / magnitude
+  nice_multiplier <- dplyr::case_when(
+    multiplier <= 2 ~ 2,
+    multiplier <= 5 ~ 5,
+    TRUE ~ 10
+  )
+  nice_multiplier * magnitude
+}
+
+infer_gene_denominator <- function(df, fallback = NA_real_) {
+  genes <- if ("GeneList" %in% names(df)) {
+    unique(unlist(df$GeneList, use.names = FALSE))
+  } else {
+    character()
+  }
+  genes <- genes[!is.na(genes) & genes != ""]
+  denom <- length(genes)
+  if (denom > 0) {
+    denom
+  } else {
+    fallback
+  }
+}
+
+load_pathway2name <- function(path = "~/Rscripts/enrichment/pathway2name.csv") {
+  expanded_path <- path.expand(path)
+  if (!file.exists(expanded_path)) {
+    return(data.frame(Pathway = character(), Name = character(), stringsAsFactors = FALSE))
+  }
+  tryCatch({
+    readr::read_csv(expanded_path, show_col_types = FALSE)
+  }, error = function(e) {
+    data.frame(Pathway = character(), Name = character(), stringsAsFactors = FALSE)
+  })
+}
+
+safe_numeric <- function(x) {
+  suppressWarnings(as.numeric(x))
+}
+
+safe_neg_log10 <- function(x) {
+  x <- safe_numeric(x)
+  positive_min <- suppressWarnings(min(x[x > 0], na.rm = TRUE))
+  if (!is.finite(positive_min)) {
+    positive_min <- 1
+  }
+  x[is.na(x) | x <= 0] <- positive_min / 10
+  out <- -log10(x)
+  out[!is.finite(out)] <- 0
+  out
+}
+
+split_gene_ids <- function(x) {
+  x <- paste(x %||% "", collapse = "/")
+  genes <- unlist(strsplit(x, "[/;,|[:space:]]+", perl = TRUE), use.names = FALSE)
+  unique(genes[!is.na(genes) & genes != ""])
+}
+
+parse_ratio_first <- function(x) {
+  x <- as.character(x)
+  first <- sub("/.*$", "", x)
+  safe_numeric(first)
+}
+
+normalize_kegg_pathway_id <- function(x) {
+  x <- as.character(x)
+  digits <- stringr::str_extract(x, "\\d{5}")
+  short_digits <- stringr::str_extract(x, "\\d{1,5}")
+  short_digits <- ifelse(
+    !is.na(short_digits),
+    sprintf("%05d", suppressWarnings(as.integer(short_digits))),
+    NA_character_
+  )
+  ifelse(is.na(digits), short_digits, digits)
+}
+
+format_kegg_display_id <- function(x) {
+  code <- normalize_kegg_pathway_id(x)
+  ifelse(is.na(code) | code == "", as.character(x), paste0("KO", code))
+}
+
+normalize_group_label <- function(x) {
+  label <- tolower(trimws(as.character(x)))
+  label <- gsub("[_ -]", "", label)
+  dplyr::case_when(
+    label %in% c("up", "upregulated", "upreg", "u", "1", "+", "increase", "increased", "high", "上调") ~ "Up-regulated",
+    label %in% c("down", "downregulated", "downreg", "d", "-1", "-", "decrease", "decreased", "low", "下调") ~ "Down-regulated",
+    TRUE ~ NA_character_
+  )
+}
+
+read_group_mapping <- function(upload) {
+  if (is.null(upload)) {
+    return(NULL)
+  }
+
+  ext <- tolower(tools::file_ext(upload$name))
+  df <- switch(
+    ext,
+    "csv" = readr::read_csv(upload$datapath, show_col_types = FALSE),
+    "tsv" = readr::read_tsv(upload$datapath, show_col_types = FALSE),
+    "txt" = readr::read_tsv(upload$datapath, show_col_types = FALSE),
+    "xls" = readxl::read_excel(upload$datapath),
+    "xlsx" = readxl::read_excel(upload$datapath),
+    stop("分组文件仅支持 csv、tsv、xls、xlsx")
+  )
+
+  names_lower <- tolower(names(df))
+  gene_col <- which(names_lower %in% c("gene_id", "geneid", "gene", "id"))[1]
+  group_col <- which(names_lower %in% c("group", "direction", "regulation", "type"))[1]
+
+  if (is.na(gene_col) || is.na(group_col)) {
+    stop("分组文件必须包含 gene_id 和 group 两列")
+  }
+
+  out <- data.frame(
+    gene_id = as.character(df[[gene_col]]),
+    group = normalize_group_label(df[[group_col]]),
+    stringsAsFactors = FALSE
+  )
+  out <- out[!is.na(out$gene_id) & out$gene_id != "" & !is.na(out$group), ]
+  out <- dplyr::distinct(out, gene_id, .keep_all = TRUE)
+
+  if (nrow(out) == 0) {
+    stop("分组文件中未读取到有效的上调/下调记录")
+  }
+
+  out
+}
+
+add_enrichment_basics <- function(df, analysis_type) {
+  df <- as.data.frame(df, stringsAsFactors = FALSE, check.names = FALSE)
+  if (!"ID" %in% names(df)) {
+    stop("富集结果缺少 ID 列")
+  }
+
+  if (!"Description" %in% names(df)) {
+    df$Description <- df$ID
+  }
+
+  if (analysis_type == "go") {
+    if ("ONTOLOGY" %in% names(df) && !"Ontology" %in% names(df)) {
+      df$Ontology <- df$ONTOLOGY
+    }
+    if (!"Ontology" %in% names(df)) {
+      df$Ontology <- "GO"
+    }
+    df$ClassI <- df$Ontology
+    df$Category <- df$Ontology
+    df$CategoryID <- df$Ontology
+    df$DisplayName <- df$Description
+    df$DisplayID <- df$ID
+  } else {
+    df$PathwayCode <- normalize_kegg_pathway_id(df$ID)
+    df$DisplayID <- format_kegg_display_id(df$ID)
+    if ("PathwayName" %in% names(df)) {
+      df$DisplayName <- ifelse(is.na(df$PathwayName) | df$PathwayName == "", df$Description, df$PathwayName)
+    } else {
+      df$DisplayName <- df$Description
+    }
+    df$ClassI <- "KEGG"
+    df$Category <- "Unclassified"
+    df$CategoryID <- "Unclassified"
+  }
+
+  if (!"geneID" %in% names(df)) {
+    df$geneID <- ""
+  }
+
+  df$GeneList <- I(lapply(df$geneID, split_gene_ids))
+
+  if (!"Count" %in% names(df)) {
+    df$Count <- lengths(df$GeneList)
+  }
+  df$Count <- safe_numeric(df$Count)
+  df$Count[is.na(df$Count)] <- lengths(df$GeneList)[is.na(df$Count)]
+
+  bg_first <- if ("BgRatio" %in% names(df)) parse_ratio_first(df$BgRatio) else NA_real_
+  df$BgCount <- bg_first
+  df$BgCount[is.na(df$BgCount) | !is.finite(df$BgCount) | df$BgCount <= 0] <- df$Count[is.na(df$BgCount) | !is.finite(df$BgCount) | df$BgCount <= 0]
+  df$RichFactor <- ifelse(!is.na(bg_first) & bg_first > 0, df$Count / bg_first, NA_real_)
+  df$RichFactor[is.na(df$RichFactor) | !is.finite(df$RichFactor)] <- df$Count[is.na(df$RichFactor) | !is.finite(df$RichFactor)] / max(df$Count, na.rm = TRUE)
+  df$RichFactor <- pmin(pmax(df$RichFactor, 0), 1)
+
+  df
+}
+
+go_parent_ids <- function(x) {
+  if (is.null(x) || length(x) == 0 || all(is.na(x))) {
+    return(character())
+  }
+  ids <- if (!is.null(names(x)) && any(names(x) != "")) names(x) else as.character(x)
+  ids[grepl("^GO:", ids)]
+}
+
+.go_level2_lookup_cache <- new.env(parent = emptyenv())
+
+go_level2_lookup <- function(go_ids, ontologies, descriptions) {
+  cache_key <- NULL
+  if (requireNamespace("digest", quietly = TRUE)) {
+    cache_payload <- paste(go_ids, ontologies, descriptions, sep = "\r", collapse = "\n")
+    cache_key <- digest::digest(cache_payload, algo = "xxhash64")
+  }
+  if (!is.null(cache_key) && exists(cache_key, envir = .go_level2_lookup_cache, inherits = FALSE)) {
+    return(get(cache_key, envir = .go_level2_lookup_cache, inherits = FALSE))
+  }
+
+  result <- data.frame(
+    ID = go_ids,
+    Level2ID = go_ids,
+    Level2Name = descriptions,
+    stringsAsFactors = FALSE
+  )
+
+  if (!requireNamespace("GO.db", quietly = TRUE) || !requireNamespace("AnnotationDbi", quietly = TRUE)) {
+    return(result)
+  }
+
+  parent_maps <- list(
+    BP = tryCatch(as.list(GO.db::GOBPPARENTS), error = function(e) list()),
+    MF = tryCatch(as.list(GO.db::GOMFPARENTS), error = function(e) list()),
+    CC = tryCatch(as.list(GO.db::GOCCPARENTS), error = function(e) list())
+  )
+  ancestor_maps <- list(
+    BP = tryCatch(as.list(GO.db::GOBPANCESTOR), error = function(e) list()),
+    MF = tryCatch(as.list(GO.db::GOMFANCESTOR), error = function(e) list()),
+    CC = tryCatch(as.list(GO.db::GOCCANCESTOR), error = function(e) list())
+  )
+  roots <- c(BP = "GO:0008150", MF = "GO:0003674", CC = "GO:0005575")
+
+  for (i in seq_along(go_ids)) {
+    ont <- as.character(ontologies[[i]])
+    if (!ont %in% names(roots)) {
+      next
+    }
+
+    parents <- parent_maps[[ont]]
+    ancestors <- ancestor_maps[[ont]]
+    go_id <- go_ids[[i]]
+    candidate_ids <- unique(c(go_id, go_parent_ids(ancestors[[go_id]])))
+    level2_candidates <- candidate_ids[vapply(
+      candidate_ids,
+      function(candidate_id) roots[[ont]] %in% go_parent_ids(parents[[candidate_id]]),
+      logical(1)
+    )]
+
+    if (length(level2_candidates) > 0) {
+      result$Level2ID[[i]] <- level2_candidates[[1]]
+    }
+  }
+
+  term_table <- tryCatch({
+    AnnotationDbi::select(
+      GO.db::GO.db,
+      keys = unique(result$Level2ID),
+      columns = c("TERM"),
+      keytype = "GOID"
+    )
+  }, error = function(e) NULL)
+
+  if (!is.null(term_table) && nrow(term_table) > 0) {
+    result$Level2Name <- term_table$TERM[match(result$Level2ID, term_table$GOID)]
+    result$Level2Name[is.na(result$Level2Name)] <- descriptions[is.na(result$Level2Name)]
+  }
+
+  if (!is.null(cache_key)) {
+    assign(cache_key, result, envir = .go_level2_lookup_cache)
+  }
+  result
+}
+
+apply_go_level2 <- function(df) {
+  lookup <- go_level2_lookup(df$ID, df$Ontology, df$Description)
+  df$CategoryID <- lookup$Level2ID
+  df$Category <- lookup$Level2Name
+  df$DisplayName <- df$Description
+  df
+}
+
+parse_kegg_brite_children <- function(node, class1 = NA_character_, class2 = NA_character_) {
+  if (is.null(node$children)) {
+    name <- node$name %||% ""
+    pathway_code <- stringr::str_extract(name, "^\\d{5}")
+    pathway_name <- trimws(sub("^\\d{5}\\s+", "", name))
+    if (!is.na(pathway_code)) {
+      return(data.frame(
+        PathwayCode = pathway_code,
+        PathwayName = pathway_name,
+        ClassI = class1,
+        ClassII = class2,
+        stringsAsFactors = FALSE
+      ))
+    }
+    return(data.frame())
+  }
+
+  rows <- lapply(node$children, function(child) {
+    if (is.na(class1)) {
+      parse_kegg_brite_children(child, child$name, NA_character_)
+    } else if (is.na(class2)) {
+      parse_kegg_brite_children(child, class1, child$name)
+    } else {
+      parse_kegg_brite_children(child, class1, class2)
+    }
+  })
+  dplyr::bind_rows(rows)
+}
+
+load_kegg_brite_class <- function() {
+  if (!requireNamespace("jsonlite", quietly = TRUE)) {
+    stop("缺少 jsonlite 包，无法加载 KEGG BRITE 分类")
+  }
+
+  cache_dir <- file.path(tools::R_user_dir("EnrichmentAnalysis", "cache"), "kegg")
+  cache_file <- file.path(cache_dir, "br08901.rds")
+
+  read_cached_brite <- function() {
+    if (!file.exists(cache_file)) {
+      return(NULL)
+    }
+    cached <- tryCatch(readRDS(cache_file), error = function(e) NULL)
+    if (is.data.frame(cached) && nrow(cached) > 0) cached else NULL
+  }
+
+  cached <- read_cached_brite()
+  brite_json <- tryCatch(
+    jsonlite::fromJSON("https://rest.kegg.jp/get/br:br08901/json", simplifyVector = FALSE),
+    error = function(e) {
+      if (!is.null(cached)) {
+        return(NULL)
+      }
+      stop("未能从 KEGG REST 读取 BRITE br08901，且本地没有可用缓存：", e$message)
+    }
+  )
+
+  if (is.null(brite_json)) {
+    return(cached)
+  }
+
+  out <- parse_kegg_brite_children(brite_json)
+  out <- dplyr::distinct(out, PathwayCode, .keep_all = TRUE)
+  if (nrow(out) == 0) {
+    if (!is.null(cached)) {
+      return(cached)
+    }
+    stop("未能从 KEGG BRITE br08901 读取到 pathway 分类")
+  }
+  dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+  tryCatch(saveRDS(out, cache_file), error = function(e) NULL)
+  out
+}
+
+apply_kegg_class <- function(df, kegg_class) {
+  df$PathwayCode <- normalize_kegg_pathway_id(df$ID)
+  df$DisplayID <- format_kegg_display_id(df$ID)
+  matched <- kegg_class[match(df$PathwayCode, kegg_class$PathwayCode), ]
+  df$ClassI <- matched$ClassI
+  df$Category <- matched$ClassII
+  df$CategoryID <- matched$ClassII
+  df$DisplayName <- ifelse(
+    !is.na(matched$PathwayName) & matched$PathwayName != "",
+    matched$PathwayName,
+    df$DisplayName
+  )
+  df$ClassI[is.na(df$ClassI) | df$ClassI == ""] <- "Unclassified"
+  df$Category[is.na(df$Category) | df$Category == ""] <- "Unclassified"
+  df$CategoryID[is.na(df$CategoryID) | df$CategoryID == ""] <- "Unclassified"
+  df
+}
+
+get_kegg_term2gene <- function(orgdb, preferred_keytype = NULL) {
+  available_keytypes <- AnnotationDbi::keytypes(orgdb)
+  available_columns <- AnnotationDbi::columns(orgdb)
+
+  if ("GID" %in% available_keytypes && "KEGG_pathway" %in% available_columns) {
+    gene_keytype <- "GID"
+    gene_column <- "GID"
+    pathway_column <- "KEGG_pathway"
+  } else if ("PATH" %in% available_columns) {
+    keytype_candidates <- unique(c(
+      preferred_keytype,
+      "SYMBOL",
+      "ENTREZID",
+      "GENEID",
+      "GID",
+      available_keytypes
+    ))
+    gene_keytype <- keytype_candidates[keytype_candidates %in% available_keytypes][[1]]
+    gene_column <- gene_keytype
+    pathway_column <- "PATH"
+  } else {
+    stop("该注释数据库中未发现 KEGG_pathway 或 PATH 通路注释列")
+  }
+
+  all_keys <- AnnotationDbi::keys(orgdb, keytype = gene_keytype)
+  all_keys <- unique(all_keys[!is.na(all_keys) & all_keys != ""])
+  if (length(all_keys) == 0) {
+    stop(paste0("该注释数据库中未读取到 ", gene_keytype, " 类型的基因ID"))
+  }
+
+  kegg_anno <- AnnotationDbi::select(
+    orgdb,
+    keys = all_keys,
+    columns = unique(c(gene_column, pathway_column)),
+    keytype = gene_keytype
+  )
+
+  kegg_anno <- as.data.frame(kegg_anno, stringsAsFactors = FALSE)
+  term2gene <- data.frame(
+    KEGG_pathway = normalize_kegg_pathway_id(kegg_anno[[pathway_column]]),
+    gene_id = as.character(kegg_anno[[gene_column]]),
+    stringsAsFactors = FALSE
+  )
+  term2gene <- term2gene[
+    !is.na(term2gene$KEGG_pathway) & term2gene$KEGG_pathway != "" &
+      !is.na(term2gene$gene_id) & term2gene$gene_id != "",
+  ]
+  term2gene <- dplyr::distinct(term2gene)
+
+  if (nrow(term2gene) == 0) {
+    stop("该注释数据库中未读取到有效的 KEGG 通路注释")
+  }
+
+  list(
+    term2gene = term2gene,
+    gene_keytype = gene_keytype,
+    gene_column = gene_column,
+    pathway_column = pathway_column
+  )
+}
+
+add_group_stats <- function(df, group_df = NULL) {
+  df$UpCount <- NA_integer_
+  df$DownCount <- NA_integer_
+  df$GroupedCount <- NA_integer_
+  df$DirectionScore <- NA_real_
+
+  if (is.null(group_df)) {
+    return(df)
+  }
+
+  groups <- stats::setNames(group_df$group, group_df$gene_id)
+  counts <- lapply(df$GeneList, function(genes) {
+    matched <- groups[genes]
+    matched <- matched[!is.na(matched)]
+    up <- sum(matched == "Up-regulated")
+    down <- sum(matched == "Down-regulated")
+    total <- up + down
+    score <- if (total > 0) (up - down) / total else NA_real_
+    c(up = up, down = down, total = total, score = score)
+  })
+
+  count_mat <- do.call(rbind, counts)
+  df$UpCount <- as.integer(count_mat[, "up"])
+  df$DownCount <- as.integer(count_mat[, "down"])
+  df$GroupedCount <- as.integer(count_mat[, "total"])
+  df$DirectionScore <- as.numeric(count_mat[, "score"])
+  df
+}
+
+make_enhanced_term_label <- function(df, mode = "name") {
+  ids <- as.character(df$DisplayID %||% df$ID %||% "")
+  names <- as.character(df$DisplayName %||% df$Description %||% ids)
+  names[is.na(names) | names == ""] <- ids[is.na(names) | names == ""]
+  out <- switch(
+    mode,
+    "id" = ids,
+    "id_name" = ifelse(names == ids, ids, paste0(ids, " [", names, "]")),
+    names
+  )
+  out[is.na(out) | out == ""] <- ids[is.na(out) | out == ""]
+  out
+}
+
+make_category_label <- function(df, mode = "name") {
+  ids <- as.character(df$CategoryID %||% df$Category)
+  names <- as.character(df$Category %||% ids)
+  ids[is.na(ids) | ids == ""] <- names[is.na(ids) | ids == ""]
+  names[is.na(names) | names == ""] <- ids[is.na(names) | names == ""]
+  out <- switch(
+    mode,
+    "id" = ids,
+    "id_name" = ifelse(ids == names, names, paste0(ids, " [", names, "]")),
+    names
+  )
+  out[is.na(out) | out == ""] <- names[is.na(out) | out == ""]
+  out
+}
+
+format_bar_axis_label <- function(x, mode = "name", n_labels = 1) {
+  x <- as.character(x)
+  x[is.na(x)] <- ""
+  wrap_width <- if (identical(mode, "id")) {
+    18
+  } else if (identical(mode, "id_name")) {
+    if (n_labels > 24) 20 else 24
+  } else {
+    if (n_labels > 28) 20 else if (n_labels > 18) 24 else 28
+  }
+  vapply(
+    x,
+    function(label) {
+      if (nchar(label, type = "width") <= wrap_width) {
+        label
+      } else {
+        stringr::str_wrap(label, width = wrap_width)
+      }
+    },
+    character(1)
+  )
+}
+
+format_bubble_table_description <- function(x, width = 72) {
+  x <- as.character(x)
+  x[is.na(x)] <- ""
+  vapply(
+    x,
+    function(label) {
+      if (nchar(label, type = "width") <= width) {
+        label
+      } else {
+        stringr::str_wrap(label, width = width)
+      }
+    },
+    character(1)
+  )
+}
+
+filter_enhanced_terms <- function(df, filter_options = c("threshold", "top_n"), metric = "qvalue",
+                                  threshold = 0.05, top_n = 20, top_by = "metric",
+                                  keep_terms = NULL, hidden_terms = NULL) {
+  filter_options <- filter_options %||% character()
+  if (!is.null(hidden_terms) && length(hidden_terms) > 0) {
+    df <- df[!df$ID %in% hidden_terms, ]
+  }
+  if (!is.null(keep_terms)) {
+    df <- df[df$ID %in% keep_terms, ]
+  }
+
+  metric_values <- if (metric %in% names(df)) {
+    safe_numeric(df[[metric]])
+  } else if (metric == "qvalue" && "p.adjust" %in% names(df)) {
+    safe_numeric(df$p.adjust)
+  } else if ("pvalue" %in% names(df)) {
+    safe_numeric(df$pvalue)
+  } else {
+    safe_numeric(df$p.adjust)
+  }
+  if (all(is.na(metric_values)) && "p.adjust" %in% names(df)) {
+    metric_values <- safe_numeric(df$p.adjust)
+  }
+  df$.metric_value <- metric_values
+
+  if ("threshold" %in% filter_options) {
+    df <- df[!is.na(df$.metric_value) & df$.metric_value < threshold, ]
+  }
+
+  if (top_by == "count") {
+    df <- dplyr::arrange(df, dplyr::desc(Count), .metric_value)
+  } else {
+    df <- dplyr::arrange(df, .metric_value)
+  }
+
+  filter_note <- NULL
+  if ("top_n" %in% filter_options) {
+    top_n <- max(1, as.integer(top_n %||% 20))
+    before_top_n <- nrow(df)
+    if (before_top_n > top_n) {
+      df <- dplyr::slice_head(df, n = top_n)
+    } else {
+      filter_note <- paste0(
+        "当前筛选后剩余 ", before_top_n,
+        " 个条目，不超过 Top ", top_n, "，已显示全部条目。"
+      )
+    }
+  }
+
+  df$Significance <- safe_neg_log10(df$.metric_value)
+  df <- dplyr::select(df, -dplyr::any_of(".metric_value"))
+  attr(df, "filter_note") <- filter_note
+  df
+}
+
+enhanced_term_picker_state <- function(source_df, filter_options = c("threshold", "top_n"),
+                                       metric = "qvalue", threshold = 0.05,
+                                       top_n = 20, top_by = "metric",
+                                       previous_hidden = character(),
+                                       previous_choices = character(),
+                                       current_selection = NULL,
+                                       reset = FALSE) {
+  if (!"TermLabel" %in% names(source_df)) {
+    source_df$TermLabel <- make_enhanced_term_label(source_df, "name")
+  }
+
+  base_candidates <- filter_enhanced_terms(
+    source_df,
+    filter_options = filter_options,
+    metric = metric,
+    threshold = threshold,
+    top_n = top_n,
+    top_by = top_by,
+    keep_terms = NULL,
+    hidden_terms = NULL
+  )
+
+  hidden_terms <- previous_hidden %||% character()
+  previous_choices <- previous_choices %||% character()
+  if (isTRUE(reset)) {
+    hidden_terms <- character()
+    previous_choices <- character()
+  } else if (!is.null(current_selection) && length(previous_choices) > 0) {
+    newly_hidden <- setdiff(previous_choices, current_selection)
+    hidden_terms <- setdiff(union(hidden_terms, newly_hidden), current_selection)
+  }
+  hidden_terms <- intersect(hidden_terms, source_df$ID)
+
+  visible_candidates <- filter_enhanced_terms(
+    source_df,
+    filter_options = filter_options,
+    metric = metric,
+    threshold = threshold,
+    top_n = top_n,
+    top_by = top_by,
+    keep_terms = NULL,
+    hidden_terms = hidden_terms
+  )
+  hidden_choices <- hidden_terms
+  choice_ids <- unique(c(visible_candidates$ID, hidden_choices))
+  labels <- source_df$TermLabel[match(choice_ids, source_df$ID)]
+  labels[is.na(labels) | labels == ""] <- choice_ids[is.na(labels) | labels == ""]
+
+  list(
+    choices = stats::setNames(choice_ids, labels),
+    selected = visible_candidates$ID,
+    hidden = hidden_terms,
+    choice_ids = choice_ids,
+    base_candidates = base_candidates,
+    visible_candidates = visible_candidates
+  )
+}
+
+filter_enhanced_terms_legacy <- function(df, mode, metric, threshold, top_n, top_by, hidden_terms) {
+  if (mode == "threshold") {
+    options <- "threshold"
+  } else if (mode == "top_n") {
+    options <- "top_n"
+  } else {
+    options <- character()
+  }
+  keep_terms <- NULL
+  if (identical(mode, "all") && length(hidden_terms) > 0) {
+    keep_terms <- setdiff(df$ID, hidden_terms)
+  }
+  filter_enhanced_terms(
+    df,
+    filter_options = options,
+    metric = metric,
+    threshold = threshold,
+    top_n = top_n,
+    top_by = top_by,
+    keep_terms = keep_terms,
+    hidden_terms = if (identical(mode, "all")) hidden_terms else NULL
+  )
+}
+
+layout_category_bars <- function(bar_df, label_mode = "name") {
+  order_df <- bar_df %>%
+    dplyr::mutate(CategoryAxisLabel = make_category_label(., label_mode)) %>%
+    dplyr::group_by(ClassI, Category, CategoryID, CategoryAxisLabel) %>%
+    dplyr::summarise(MaxCount = max(Count, na.rm = TRUE), .groups = "drop") %>%
+    dplyr::arrange(ClassI, dplyr::desc(MaxCount), CategoryAxisLabel)
+
+  gap_width <- 0.45
+  group_pad <- 0.55
+  x_positions <- numeric(nrow(order_df))
+  group_rows <- list()
+  cursor <- 1
+  for (class_name in unique(order_df$ClassI)) {
+    idx <- which(order_df$ClassI == class_name)
+    x_positions[idx] <- seq(cursor, length.out = length(idx))
+    group_rows[[length(group_rows) + 1]] <- data.frame(
+      ClassI = class_name,
+      xmin = min(x_positions[idx]) - group_pad,
+      xmax = max(x_positions[idx]) + group_pad,
+      xmid = mean(range(x_positions[idx])),
+      stringsAsFactors = FALSE
+    )
+    cursor <- max(x_positions[idx]) + gap_width + 1
+  }
+  order_df$X <- x_positions
+  group_df <- dplyr::bind_rows(group_rows)
+  separators <- if (nrow(group_df) > 1) {
+    data.frame(x = head(group_df$xmax, -1))
+  } else {
+    data.frame(x = numeric())
+  }
+
+  bar_df <- bar_df %>%
+    dplyr::left_join(
+      dplyr::select(order_df, ClassI, Category, CategoryID, X, CategoryAxisLabel),
+      by = c("ClassI", "Category", "CategoryID")
+    )
+  n_axis_labels <- nrow(order_df)
+  bar_df$CategoryAxisLabel <- format_bar_axis_label(bar_df$CategoryAxisLabel, label_mode, n_axis_labels)
+  order_df$CategoryAxisLabel <- format_bar_axis_label(order_df$CategoryAxisLabel, label_mode, n_axis_labels)
+  class_raw_label <- format_class_label(group_df$ClassI)
+  class_span <- group_df$xmax - group_df$xmin
+  is_go_layout <- all(group_df$ClassI %in% c("BP", "MF", "CC"))
+  class_wrap_width <- if (is_go_layout) {
+    dplyr::case_when(
+      class_span <= 2.2 ~ 24,
+      class_span <= 3.5 ~ 26,
+      TRUE ~ 30
+    )
+  } else {
+    dplyr::case_when(
+      class_span <= 2.2 ~ 16,
+      class_span <= 3.5 ~ 22,
+      TRUE ~ 28
+    )
+  }
+  group_df$ClassLabel <- mapply(
+    function(label, width) stringr::str_wrap(label, width = width),
+    class_raw_label,
+    class_wrap_width,
+    USE.NAMES = FALSE
+  )
+  group_df$ClassSizeScale <- if (is_go_layout) {
+    1
+  } else {
+    dplyr::case_when(
+      class_span <= 2.2 ~ 0.82,
+      class_span <= 3.5 ~ 0.9,
+      TRUE ~ 1
+    )
+  }
+
+  list(bar_df = bar_df, order_df = order_df, group_df = group_df, separators = separators)
+}
+
+category_bar_bottom_grob <- function(order_df, group_layout, x_limits,
+                                     label_angle = 60, label_size = 5.8,
+                                     class_size = 10.2, bottom_height_in = 2.25,
+                                     legend_items = NULL, font_family = "Arial") {
+  x_range <- diff(x_limits)
+  if (!is.finite(x_range) || x_range <= 0) {
+    x_range <- max(order_df$X, na.rm = TRUE) - min(order_df$X, na.rm = TRUE)
+  }
+  if (!is.finite(x_range) || x_range <= 0) {
+    x_range <- 1
+  }
+  x_to_npc <- function(x) {
+    pmin(1, pmax(0, (x - x_limits[[1]]) / x_range))
+  }
+
+  frame_drop_mm <- min(48, max(32, bottom_height_in * 25.4 - 12))
+  frame_shift_mm <- frame_drop_mm / tan(label_angle * pi / 180)
+  top_y <- grid::unit(1, "npc")
+  bottom_y <- top_y - grid::unit(frame_drop_mm, "mm")
+  class_y <- bottom_y - grid::unit(5.0, "mm")
+
+  x_left <- x_to_npc(min(group_layout$xmin, na.rm = TRUE))
+  x_right <- x_to_npc(max(group_layout$xmax, na.rm = TRUE))
+  boundary_x <- x_to_npc(c(group_layout$xmin[[1]], group_layout$xmax))
+  label_x <- x_to_npc(order_df$X)
+  class_x <- x_to_npc(group_layout$xmid)
+  class_x_unit <- grid::unit(class_x, "npc") - grid::unit(frame_shift_mm, "mm")
+  class_font_size <- class_size * (group_layout$ClassSizeScale %||% 1)
+  tick_length_mm <- 2.2
+
+  grobs <- list(
+    grid::segmentsGrob(
+      x0 = grid::unit(x_left, "npc") - grid::unit(frame_shift_mm, "mm"),
+      x1 = grid::unit(x_right, "npc") - grid::unit(frame_shift_mm, "mm"),
+      y0 = bottom_y,
+      y1 = bottom_y,
+      gp = grid::gpar(col = "black", lwd = 0.7)
+    ),
+    grid::segmentsGrob(
+      x0 = grid::unit(boundary_x, "npc"),
+      x1 = grid::unit(boundary_x, "npc") - grid::unit(frame_shift_mm, "mm"),
+      y0 = top_y,
+      y1 = bottom_y,
+      gp = grid::gpar(col = "black", lwd = 0.7)
+    ),
+    grid::segmentsGrob(
+      x0 = grid::unit(label_x, "npc"),
+      x1 = grid::unit(label_x, "npc"),
+      y0 = top_y,
+      y1 = top_y - grid::unit(tick_length_mm, "mm"),
+      gp = grid::gpar(col = "black", lwd = 0.35)
+    ),
+    grid::textGrob(
+      label = order_df$CategoryAxisLabel,
+      x = grid::unit(label_x, "npc"),
+      y = top_y - grid::unit(3.2, "mm"),
+      rot = label_angle,
+      hjust = 1,
+      vjust = 0.5,
+      gp = grid::gpar(col = "black", fontsize = label_size, fontfamily = font_family, lineheight = 0.78)
+    ),
+    grid::textGrob(
+      label = group_layout$ClassLabel,
+      x = class_x_unit,
+      y = class_y,
+      hjust = 0.5,
+      vjust = 0.5,
+      gp = grid::gpar(col = "black", fontsize = class_font_size, fontfamily = font_family, lineheight = 0.88)
+    )
+  )
+
+  if (!is.null(legend_items) && length(legend_items$labels) > 0) {
+    legend_x <- grid::unit(0.86, "npc")
+    legend_y <- bottom_y + grid::unit(12, "mm")
+    swatch_w <- grid::unit(5.2, "mm")
+    swatch_h <- grid::unit(4.2, "mm")
+    row_gap <- grid::unit(6.5, "mm")
+    legend_grobs <- list(
+      grid::textGrob(
+        label = legend_items$title %||% "",
+        x = legend_x,
+        y = legend_y + row_gap,
+        hjust = 0,
+        vjust = 0.5,
+        gp = grid::gpar(col = "black", fontsize = 8.6, fontfamily = font_family)
+      )
+    )
+    for (idx in seq_along(legend_items$labels)) {
+      row_y <- legend_y - row_gap * (idx - 1)
+      legend_grobs[[length(legend_grobs) + 1]] <- grid::rectGrob(
+        x = legend_x,
+        y = row_y,
+        width = swatch_w,
+        height = swatch_h,
+        hjust = 0,
+        vjust = 0.5,
+        gp = grid::gpar(fill = legend_items$colors[[idx]], col = NA)
+      )
+      legend_grobs[[length(legend_grobs) + 1]] <- grid::textGrob(
+        label = legend_items$labels[[idx]],
+        x = legend_x + swatch_w + grid::unit(2.2, "mm"),
+        y = row_y,
+        hjust = 0,
+        vjust = 0.5,
+        gp = grid::gpar(col = "black", fontsize = 8.2, fontfamily = font_family)
+      )
+    }
+    grobs <- c(grobs, legend_grobs)
+  }
+
+  grid::gTree(children = do.call(grid::gList, grobs))
+}
+
+category_bar_with_fixed_bottom <- function(main_plot, order_df, group_layout, x_limits,
+                                           label_angle = 60, label_size = 5.8,
+                                           class_size = 10.2,
+                                           bottom_height_in = 2.25,
+                                           legend_items = NULL,
+                                           font_family = "Arial") {
+  if (!requireNamespace("gtable", quietly = TRUE)) {
+    stop("增强分类柱状图需要 R 包 gtable，请先安装：install.packages('gtable')")
+  }
+  plot_grob <- ggplot2::ggplotGrob(main_plot)
+  panel_idx <- which(grepl("^panel", plot_grob$layout$name))[1]
+  if (is.na(panel_idx)) {
+    stop("未能定位分类柱状图主图区")
+  }
+  panel_row <- plot_grob$layout$b[[panel_idx]]
+  panel_left <- plot_grob$layout$l[[panel_idx]]
+  panel_right <- plot_grob$layout$r[[panel_idx]]
+  bottom_grob <- category_bar_bottom_grob(
+    order_df = order_df,
+    group_layout = group_layout,
+    x_limits = x_limits,
+    label_angle = label_angle,
+    label_size = label_size,
+    class_size = class_size,
+    bottom_height_in = bottom_height_in,
+    legend_items = legend_items,
+    font_family = font_family
+  )
+  plot_grob <- gtable::gtable_add_rows(
+    plot_grob,
+    heights = grid::unit(bottom_height_in, "in"),
+    pos = panel_row
+  )
+  gtable::gtable_add_grob(
+    plot_grob,
+    grobs = bottom_grob,
+    t = panel_row + 1,
+    b = panel_row + 1,
+    l = panel_left,
+    r = panel_right,
+    clip = "off",
+    name = "fixed-category-bottom"
+  )
+}
+
+make_category_bar_plot <- function(df, group_df = NULL, mode = "plain", analysis_type = "go",
+                                   total_genes = NULL, label_mode = "name",
+                                   palette_id = "nature_classic",
+                                   plot_width = 13, plot_height = 10,
+                                   font_family = "Arial", base_size = 10) {
+  palette <- get_enhanced_palette(palette_id)
+  grouped <- mode %in% c("dodge", "stack")
+  bar_df <- collapse_category_counts(df, group_df = group_df, grouped = grouped, total_genes = total_genes)
+  if (nrow(bar_df) == 0) {
+    stop("当前筛选条件下没有可绘制的分类柱状图数据")
+  }
+
+  layout <- layout_category_bars(bar_df, label_mode = label_mode)
+  bar_df <- layout$bar_df
+  order_df <- layout$order_df
+  group_layout <- layout$group_df
+  separators <- layout$separators
+
+  title_prefix <- if (analysis_type == "go") "Level2 GO terms of all" else "KEGG pathway classification"
+  y_label <- "Number of genes"
+  percent_denominator <- total_genes %||% infer_gene_denominator(df, fallback = sum(bar_df$Count, na.rm = TRUE))
+  if (!is.finite(percent_denominator) || percent_denominator <= 0) {
+    percent_denominator <- max(bar_df$Count, na.rm = TRUE)
+  }
+  if (!is.finite(percent_denominator) || percent_denominator <= 0) {
+    percent_denominator <- 1
+  }
+	  use_log_axis <- FALSE
+  max_count_value <- if (identical(mode, "stack")) {
+    max(
+      bar_df %>%
+        dplyr::group_by(X) %>%
+        dplyr::summarise(StackCount = sum(Count, na.rm = TRUE), .groups = "drop") %>%
+        dplyr::pull(StackCount),
+      na.rm = TRUE
+    )
+  } else {
+    max(bar_df$Count, na.rm = TRUE)
+  }
+  if (!is.finite(max_count_value) || max_count_value <= 0) {
+    max_count_value <- 1
+  }
+  if (use_log_axis) {
+    y_min <- 1
+    y_max <- nice_axis_upper(max_count_value * 1.18)
+    y_max <- max(y_max, 10)
+    y_breaks <- 10^(0:floor(log10(y_max)))
+    y_breaks <- y_breaks[y_breaks >= y_min & y_breaks <= y_max]
+  } else {
+    y_min <- 0
+    y_max <- max_count_value * 1.08
+    if (!is.finite(y_max) || y_max <= 0) {
+      y_max <- 1
+    }
+    y_breaks <- waiver()
+  }
+  n_axis_labels <- nrow(order_df)
+  font_scale <- max(0.75, min(1.45, safe_numeric(base_size %||% 10) / 10))
+  axis_text_size <- if (n_axis_labels > 28) {
+    4.8
+  } else if (n_axis_labels > 22) {
+    5.3
+  } else if (n_axis_labels > 18) {
+    5.8
+  } else if (n_axis_labels > 12) {
+    6.1
+  } else if (identical(label_mode, "id_name")) {
+    5.9
+  } else {
+    6.4
+  }
+  axis_text_size <- axis_text_size * font_scale
+  class_text_size <- if (nrow(group_layout) > 3) 7.8 * font_scale else 10.2 * font_scale
+  bottom_margin <- if (n_axis_labels > 28) {
+    16
+  } else if (n_axis_labels > 18) {
+    14
+  } else {
+    12
+  }
+
+  if (grouped) {
+    position <- if (mode == "stack") position_stack(reverse = TRUE) else position_dodge(width = 0.76)
+    p <- ggplot(bar_df, aes(x = X, y = Count, fill = Group)) +
+      geom_col(position = position, width = 0.68, colour = "white", linewidth = 0.15) +
+      scale_fill_manual(values = palette$group, name = NULL) +
+      labs(title = title_prefix, x = NULL, y = y_label)
+  } else {
+    category_colors <- get_category_colors(bar_df$ClassI, palette)
+    p <- ggplot(bar_df, aes(x = X, y = Count, fill = ClassI)) +
+      geom_col(width = 0.68, colour = "white", linewidth = 0.15) +
+      scale_fill_manual(values = category_colors, name = if (analysis_type == "go") "Ontology" else "Class I") +
+      labs(title = title_prefix, x = NULL, y = y_label)
+  }
+
+  x_limits <- c(min(group_layout$xmin), max(group_layout$xmax))
+  label_angle <- 60
+  bottom_height_in <- if (n_axis_labels > 28) {
+    2.55
+  } else if (n_axis_labels > 18) {
+    2.35
+  } else {
+    2.15
+  }
+  bottom_height_in <- bottom_height_in * max(1, font_scale * 0.95)
+
+	  p <- p +
+	    scale_x_continuous(
+	      breaks = order_df$X,
+	      labels = NULL,
+	      expand = expansion(add = c(0, 0))
+	    )
+
+  percent_breaks <- nice_percent_breaks(percent_denominator, y_min, y_max, log_axis = use_log_axis)
+
+  if (use_log_axis) {
+    p <- p +
+      scale_y_log10(
+        breaks = y_breaks,
+        labels = format(y_breaks, scientific = FALSE, trim = TRUE),
+        expand = expansion(mult = c(0, 0.02)),
+        sec.axis = sec_axis(
+          transform = ~ . / percent_denominator * 100,
+          name = "Percent of genes (%)",
+          breaks = percent_breaks,
+          labels = format_percent_label
+        )
+      ) +
+      coord_cartesian(xlim = x_limits, ylim = c(y_min, y_max), clip = "off")
+  } else {
+    p <- p +
+      scale_y_continuous(
+        breaks = y_breaks,
+        expand = expansion(mult = c(0, 0.02)),
+        sec.axis = sec_axis(
+          transform = ~ . / percent_denominator * 100,
+          name = "Percent of genes (%)",
+          breaks = percent_breaks,
+          labels = format_percent_label
+        )
+      ) +
+      coord_cartesian(xlim = x_limits, ylim = c(y_min, y_max), clip = "off")
+  }
+
+  main_plot <- p +
+    theme_nature_enrichment(base_family = font_family, base_size = base_size) +
+    theme(
+      plot.title = element_text(size = base_size * 1.02, face = "plain", hjust = 0.5),
+      axis.title = element_text(size = base_size * 0.92),
+      axis.text = element_text(size = base_size * 0.78),
+      axis.text.x = element_blank(),
+      axis.ticks.x = element_blank(),
+      panel.border = element_rect(fill = NA, colour = "black", linewidth = 0.35),
+      axis.line = element_blank(),
+      legend.position = "right",
+      legend.justification = c(0, 0.5),
+      legend.key.height = grid::unit(5.5, "mm"),
+      legend.key.width = grid::unit(5.5, "mm"),
+      plot.margin = margin(10, 20, bottom_margin, 76)
+    )
+
+  category_bar_with_fixed_bottom(
+    main_plot = main_plot,
+    order_df = order_df,
+    group_layout = group_layout,
+    x_limits = x_limits,
+    label_angle = label_angle,
+    label_size = axis_text_size,
+    class_size = class_text_size,
+    bottom_height_in = bottom_height_in,
+    legend_items = NULL,
+    font_family = font_family
+  )
+}
+
+make_difference_bubble_plot <- function(df, analysis_type = "go", metric = "pvalue", top_n = 20,
+                                        palette_id = "nature_classic",
+                                        font_family = "Arial", base_size = 10,
+                                        show_table_title = TRUE) {
+  if (!requireNamespace("patchwork", quietly = TRUE)) {
+    stop("富集差异气泡图需要 R 包 patchwork，请先安装：install.packages('patchwork')")
+  }
+  palette <- get_enhanced_palette(palette_id)
+  font_scale <- max(0.75, min(1.45, safe_numeric(base_size %||% 10) / 10))
+  df <- df[!is.na(df$DirectionScore) & df$GroupedCount > 0, ]
+  if (nrow(df) == 0) {
+    stop("分组文件与富集基因没有交集，无法绘制差异气泡图")
+  }
+
+  df <- dplyr::arrange(df, dplyr::desc(Significance), dplyr::desc(Count))
+  df <- dplyr::slice_head(df, n = min(top_n, nrow(df)))
+  if (!"TermLabel" %in% names(df)) {
+    df$TermLabel <- make_enhanced_term_label(df, "name")
+  }
+  df$BubbleCategory <- as.character(df$ClassI %||% df$Category)
+  df$BubbleCategory[is.na(df$BubbleCategory) | df$BubbleCategory == ""] <- as.character(df$Category[is.na(df$BubbleCategory) | df$BubbleCategory == ""])
+  df$BubbleCategoryLabel <- format_class_label(df$BubbleCategory)
+  category_colors <- get_category_colors(df$BubbleCategory, palette)
+  names(category_colors) <- format_class_label(names(category_colors))
+  df$BubbleCategoryLabel <- factor(df$BubbleCategoryLabel, levels = names(category_colors))
+  y_lower <- 0
+  y_upper <- max(df$Significance, na.rm = TRUE)
+  if (!is.finite(y_upper) || y_upper <= 0) {
+    y_upper <- 1
+  }
+  y_upper <- y_upper * 1.12
+  row_height <- y_upper / (nrow(df) + 2.4)
+  tile_height <- row_height * 0.92
+  header_y <- y_upper - row_height * 1.15
+  df$TableY <- header_y - row_height * seq_len(nrow(df))
+  df$TableID <- as.character(df$DisplayID %||% df$ID)
+  df$TableID[is.na(df$TableID) | df$TableID == ""] <- as.character(df$ID[is.na(df$TableID) | df$TableID == ""])
+  df$TableDescription <- as.character(df$DisplayName %||% df$Description %||% df$TermLabel)
+  df$TableDescription[is.na(df$TableDescription) | df$TableDescription == ""] <- as.character(df$TermLabel[is.na(df$TableDescription) | df$TableDescription == ""])
+  df$TableDescriptionLabel <- format_bubble_table_description(
+    df$TableDescription,
+    width = if (identical(analysis_type, "go")) 92 else 84
+  )
+  df$TableFill <- unname(category_colors[as.character(df$BubbleCategoryLabel)])
+  df$TableTextColor <- contrast_text_color(df$TableFill)
+  grid_lines <- pretty(df$Significance, n = 5)
+  grid_lines <- grid_lines[grid_lines >= y_lower & grid_lines <= y_upper]
+  table_title <- paste0("Top ", nrow(df), if (analysis_type == "go") " GO terms" else " KEGG pathways")
+  x_breaks <- c(-1, -0.5, 0, 0.5, 1)
+  x_min <- min(-1.1, min(df$DirectionScore, na.rm = TRUE) - 0.08)
+  x_max <- max(0.62, max(df$DirectionScore, na.rm = TRUE) + 0.08)
+  x_breaks <- x_breaks[x_breaks >= x_min & x_breaks <= x_max]
+  legend_rows <- if (identical(analysis_type, "kegg") && length(category_colors) > 3) 2 else 1
+  legend_text_size <- base_size * if (identical(analysis_type, "kegg")) 0.72 else 0.9
+  scatter_bottom_margin <- if (legend_rows > 1) 24 else 10
+
+  scatter_plot <- ggplot(df, aes(x = DirectionScore, y = Significance)) +
+    geom_hline(yintercept = safe_neg_log10(0.05), linewidth = 0.35, colour = palette$threshold) +
+    geom_point(aes(size = Count, fill = BubbleCategoryLabel), shape = 21, colour = "white", alpha = 0.9) +
+    scale_fill_manual(values = category_colors, name = if (analysis_type == "go") "Category" else "Class I") +
+    scale_size_continuous(range = c(2.5, 11), name = "Gene count") +
+    scale_x_continuous(
+      limits = c(x_min, x_max),
+      breaks = x_breaks,
+      labels = format(x_breaks, scientific = FALSE, trim = TRUE)
+    ) +
+    scale_y_continuous(limits = c(y_lower, y_upper), expand = expansion(mult = c(0.02, 0.02))) +
+    labs(
+      title = NULL,
+      x = "Up-down normalization",
+      y = paste0("-log10(", format_metric_label(metric), ")")
+    ) +
+    coord_cartesian(clip = "off") +
+    theme_nature_enrichment(base_family = font_family, base_size = base_size) +
+    guides(
+      fill = guide_legend(
+        override.aes = list(shape = 21, size = 4, colour = "white"),
+        order = 1,
+        nrow = legend_rows,
+        byrow = TRUE
+      ),
+      size = "none"
+    ) +
+    theme(
+      plot.margin = margin(12, 2, scatter_bottom_margin, 18),
+      legend.position = "bottom",
+      legend.box = "horizontal",
+      legend.justification = "left",
+      legend.box.just = "left",
+      legend.text = element_text(size = legend_text_size),
+      legend.title = element_text(size = legend_text_size),
+      legend.spacing.x = grid::unit(2.5, "mm"),
+      legend.margin = margin(0, 0, 0, 0),
+      legend.box.margin = margin(0, 0, 0, 0),
+      panel.border = element_blank(),
+      axis.line = element_line(linewidth = 0.35, colour = "black"),
+      panel.grid.major = element_line(linewidth = 0.25, colour = "#D2D2D2", linetype = "dashed"),
+      panel.grid.minor = element_blank()
+    )
+
+  n_rows <- nrow(df)
+  table_row_step <- if (n_rows >= 20) 0.76 else 0.84
+  table_height <- n_rows * table_row_step
+  df$TableRowY <- rev(seq_len(n_rows)) * table_row_step
+  id_xmax <- if (identical(analysis_type, "go")) 0.18 else 0.19
+  row_half_height <- table_row_step * 0.492
+  header_gap <- 0.006
+  header_y_table <- table_height + 2 * row_half_height + header_gap
+  title_y <- header_y_table + 0.92
+  table_ymax <- if (isTRUE(show_table_title)) {
+    title_y + 0.55
+  } else {
+    header_y_table + row_half_height + 0.34
+  }
+  row_text_size <- (if (n_rows >= 20) 2.9 else 3.0) * font_scale
+  desc_text_size <- (if (n_rows >= 20) 2.86 else 3.0) * font_scale
+  header_text_size <- 3.35 * font_scale
+  title_text_size <- 4.05 * font_scale
+
+  table_plot <- ggplot()
+  if (isTRUE(show_table_title)) {
+    table_plot <- table_plot +
+      annotate("text", x = 0.5, y = title_y, label = table_title,
+               size = title_text_size, fontface = "bold", family = font_family)
+  }
+  table_plot <- table_plot +
+    annotate("rect", xmin = 0, xmax = id_xmax, ymin = header_y_table - row_half_height,
+             ymax = header_y_table + row_half_height, fill = palette$table_header,
+             colour = "#F8F8F8", linewidth = 0.08) +
+    annotate("rect", xmin = id_xmax, xmax = 1, ymin = header_y_table - row_half_height,
+             ymax = header_y_table + row_half_height, fill = palette$table_header,
+             colour = "#F8F8F8", linewidth = 0.08) +
+    annotate("text", x = id_xmax / 2, y = header_y_table, label = "ID",
+             size = header_text_size, fontface = "bold", family = font_family) +
+    annotate("text", x = id_xmax + (1 - id_xmax) / 2, y = header_y_table, label = "Description",
+             size = header_text_size, family = font_family) +
+    geom_rect(
+      data = df,
+      aes(xmin = 0, xmax = id_xmax, ymin = TableRowY - row_half_height,
+          ymax = TableRowY + row_half_height, fill = TableFill),
+      alpha = 0.92, colour = "#F8F8F8", linewidth = 0.06, inherit.aes = FALSE
+    ) +
+    geom_rect(
+      data = df,
+      aes(xmin = id_xmax, xmax = 1, ymin = TableRowY - row_half_height,
+          ymax = TableRowY + row_half_height, fill = TableFill),
+      alpha = 0.92, colour = "#F8F8F8", linewidth = 0.06, inherit.aes = FALSE
+    ) +
+    geom_text(
+      data = df,
+      aes(x = id_xmax / 2, y = TableRowY, label = TableID, colour = TableTextColor),
+      size = row_text_size, family = font_family, inherit.aes = FALSE
+    ) +
+    geom_text(
+      data = df,
+      aes(x = id_xmax + (1 - id_xmax) / 2, y = TableRowY,
+          label = TableDescriptionLabel, colour = TableTextColor),
+      hjust = 0.5, size = desc_text_size, lineheight = 0.72, family = font_family, inherit.aes = FALSE
+    ) +
+    scale_fill_identity() +
+    scale_colour_identity() +
+    scale_x_continuous(expand = c(0, 0)) +
+    scale_y_continuous(expand = c(0, 0)) +
+    coord_cartesian(xlim = c(0, 1), ylim = c(0.45, table_ymax), clip = "off") +
+    theme_void(base_family = font_family) +
+    theme(plot.margin = margin(12, 8, 8, 0))
+
+  patchwork::wrap_plots(scatter_plot, table_plot, nrow = 1, widths = c(1, 1.08))
+}
+
+collapse_category_counts <- function(df, group_df = NULL, grouped = FALSE, total_genes = NULL) {
+  keys <- dplyr::distinct(df, ClassI, Category, CategoryID)
+  rows <- lapply(seq_len(nrow(keys)), function(i) {
+    idx <- df$ClassI == keys$ClassI[[i]] & df$Category == keys$Category[[i]]
+    genes <- unique(unlist(df$GeneList[idx], use.names = FALSE))
+    genes <- genes[!is.na(genes) & genes != ""]
+
+    if (!grouped) {
+      count <- if (length(genes) > 0) length(genes) else sum(df$Count[idx], na.rm = TRUE)
+      return(data.frame(
+        ClassI = keys$ClassI[[i]],
+        Category = keys$Category[[i]],
+        CategoryID = keys$CategoryID[[i]],
+        Group = "All genes",
+        Count = count,
+        stringsAsFactors = FALSE
+      ))
+    }
+
+    groups <- stats::setNames(group_df$group, group_df$gene_id)
+    matched <- groups[genes]
+    matched <- matched[!is.na(matched)]
+    data.frame(
+      ClassI = keys$ClassI[[i]],
+      Category = keys$Category[[i]],
+      CategoryID = keys$CategoryID[[i]],
+      Group = c("Up-regulated", "Down-regulated"),
+      Count = c(sum(matched == "Up-regulated"), sum(matched == "Down-regulated")),
+      stringsAsFactors = FALSE
+    )
+  })
+
+  out <- dplyr::bind_rows(rows)
+  out <- out[out$Count > 0, ]
+  out$Group <- factor(out$Group, levels = c("All genes", enhanced_group_levels))
+  denom <- total_genes %||% infer_gene_denominator(df, fallback = sum(out$Count, na.rm = TRUE))
+  out$Percent <- ifelse(denom > 0, 100 * out$Count / denom, NA_real_)
+  out
+}
+
+shorten_circos_label <- function(x, width = 18) {
+  x <- as.character(x)
+  x[is.na(x) | x == ""] <- ""
+  vapply(
+    x,
+    function(label) {
+      if (nchar(label, type = "width") <= width) {
+        return(label)
+      }
+      stringr::str_wrap(label, width = width)
+    },
+    character(1)
+  )
+}
+
+circos_count_axis <- function(max_count) {
+  max_count <- max(1, max_count, na.rm = TRUE)
+  max_power <- max(1, ceiling(log10(max_count)))
+  breaks <- 10^(0:max_power)
+  max_x <- log10(max(breaks))
+  list(
+    max_power = max_power,
+    max_x = max_x,
+    breaks = breaks,
+    at = log10(breaks),
+    labels = format(breaks, scientific = FALSE, trim = TRUE),
+    map = function(x) {
+      pmin(max_x, log10(pmax(1, safe_numeric(x))))
+    }
+  )
+}
+
+make_significance_bins <- function(x, palette = get_enhanced_palette()) {
+  palette <- get_enhanced_palette(palette)
+  x <- safe_numeric(x)
+  bins <- c(0, 1.3, 2, 5, 10, 15, 20, Inf)
+  labels <- c("(0,1.3]", "(1.3,2]", "(2,5]", "(5,10]", "(10,15]", "(15,20]", ">=20")
+  sig_palette <- palette$significance %||% get_enhanced_palette("nature_classic")$significance
+  idx <- findInterval(x, bins, rightmost.closed = TRUE)
+  idx <- pmin(pmax(idx, 1), length(labels))
+  list(
+    color = sig_palette[idx],
+    legend_colors = sig_palette,
+    legend_labels = labels
+  )
+}
+
+draw_enrichment_circos <- function(plot_obj) {
+  if (!requireNamespace("circlize", quietly = TRUE)) {
+    stop("缺少 circlize 包，无法绘制富集分析 circos 图")
+  }
+  palette <- get_enhanced_palette(plot_obj$palette_id %||% "nature_classic")
+  font_family <- plot_obj$font_family %||% "Arial"
+  font_scale <- max(0.75, min(1.45, safe_numeric(plot_obj$base_size %||% 10) / 10))
+  circos_text_scale <- min(font_scale, 1.08)
+
+  count_width <- function(value, axis_max, count_x) {
+    width <- count_x(value)
+    width[is.na(width) | !is.finite(width)] <- 0
+    pmin(axis_max, pmax(0, width))
+  }
+
+  count_label_x <- function(width, axis_max) {
+    pmin(axis_max - 0.02, pmax(0.08, width / 2))
+  }
+
+  sector_mid_degree <- function() {
+    degrees <- c(circlize::CELL_META$cell.start.degree, circlize::CELL_META$cell.end.degree)
+    mid <- atan2(mean(sin(degrees * pi / 180)), mean(cos(degrees * pi / 180))) * 180 / pi
+    if (mid < 0) {
+      mid <- mid + 360
+    }
+    mid
+  }
+
+  sector_is_lower_half <- function() {
+    mid <- sector_mid_degree()
+    mid > 180 && mid < 360
+  }
+
+  sector_bending_facing <- function() {
+    if (sector_is_lower_half()) "bending.outside" else "bending.inside"
+  }
+
+	  draw_center_legend <- function(grouped, palette) {
+    labels <- if (grouped) {
+      c("Number of Genes", "Up-regulated", "Down-regulated", "Rich Factor(0~1)")
+    } else {
+      c("Number of Genes", "Number of Select", "Rich Factor(0~1)")
+    }
+    fills <- if (grouped) {
+      c(
+        palette$total,
+        palette$group[["Up-regulated"]],
+        palette$group[["Down-regulated"]],
+        palette$rich
+      )
+    } else {
+      c(palette$total, palette$selected, palette$rich)
+    }
+    inset_labels <- if (grouped) {
+      c("100", "", "", "")
+    } else {
+      c("100", "10", "")
+	    }
+	    n_items <- length(labels)
+	    center_scale <- ifelse(grouped, 0.68, 0.72)
+	    row_gap <- ifelse(grouped, 0.052, 0.055)
+	    box_w <- ifelse(grouped, 0.098, 0.108)
+	    box_h <- ifelse(grouped, 0.031, 0.033)
+	    x0 <- ifelse(grouped, -0.205, -0.185)
+	    y_top <- (n_items - 1) * row_gap / 2
+
+    for (idx in seq_along(labels)) {
+      y_mid <- y_top - (idx - 1) * row_gap
+      if (grepl("^Rich Factor", labels[[idx]])) {
+        graphics::polygon(
+          x = c(x0, x0 + box_w, x0 + box_w, x0),
+          y = c(y_mid - box_h / 2, y_mid - box_h * 0.35, y_mid + box_h * 0.35, y_mid + box_h / 2),
+          col = fills[[idx]], border = NA
+        )
+      } else {
+        graphics::rect(
+          x0, y_mid - box_h / 2,
+          x0 + box_w, y_mid + box_h / 2,
+          col = fills[[idx]], border = NA
+        )
+	      }
+	      if (inset_labels[[idx]] != "") {
+	        graphics::text(x0 + box_w / 2, y_mid, inset_labels[[idx]], cex = 0.76 * center_scale, col = contrast_text_color(fills[[idx]]))
+	      }
+	      graphics::text(x0 + box_w + 0.018, y_mid, labels[[idx]], adj = c(0, 0.5), cex = 0.82 * center_scale, col = "black")
+	    }
+	  }
+
+  df <- plot_obj$data
+  grouped <- isTRUE(plot_obj$grouped %||% TRUE)
+  if (grouped) {
+    df <- df[!is.na(df$GroupedCount) & df$GroupedCount > 0, ]
+  } else {
+    df <- df[!is.na(df$Count) & df$Count > 0, ]
+  }
+  if (nrow(df) == 0) {
+    stop("当前筛选条件下没有可绘制的 circos 图数据")
+  }
+
+  df$ClassI[is.na(df$ClassI) | df$ClassI == ""] <- ifelse(
+    "Ontology" %in% names(df),
+    as.character(df$Ontology[is.na(df$ClassI) | df$ClassI == ""]),
+    "Unclassified"
+  )
+  df$ClassI[is.na(df$ClassI) | df$ClassI == ""] <- "Unclassified"
+
+  df$BgCount <- safe_numeric(df$BgCount %||% df$Count)
+  df$BgCount[is.na(df$BgCount) | !is.finite(df$BgCount) | df$BgCount <= 0] <- df$Count[is.na(df$BgCount) | !is.finite(df$BgCount) | df$BgCount <= 0]
+  df$SelectCount <- if (grouped) df$GroupedCount else df$Count
+  df$SelectCount[is.na(df$SelectCount) | !is.finite(df$SelectCount)] <- df$Count[is.na(df$SelectCount) | !is.finite(df$SelectCount)]
+  df$RichFactor <- safe_numeric(df$RichFactor %||% NA_real_)
+  bad_rich <- is.na(df$RichFactor) | !is.finite(df$RichFactor)
+  df$RichFactor[bad_rich] <- ifelse(df$BgCount[bad_rich] > 0, df$Count[bad_rich] / df$BgCount[bad_rich], 0)
+  df$RichFactor <- pmin(pmax(df$RichFactor, 0), 1)
+
+  go_order <- c("BP", "MF", "CC")
+  kegg_order <- c(
+    "Metabolism",
+    "Genetic Information Processing",
+    "Environmental Information Processing",
+    "Cellular Processes",
+    "Organismal Systems",
+    "Human Diseases",
+    "Drug Development",
+    "Unclassified"
+  )
+  if (any(df$ClassI %in% go_order)) {
+    class_order <- c(go_order[go_order %in% df$ClassI], setdiff(unique(df$ClassI), go_order))
+  } else {
+    class_order <- c(kegg_order[kegg_order %in% df$ClassI], setdiff(unique(df$ClassI), kegg_order))
+  }
+  df$.class_order <- match(df$ClassI, class_order)
+  df$.class_order[is.na(df$.class_order)] <- length(class_order) + seq_len(sum(is.na(df$.class_order)))
+  df <- dplyr::arrange(df, .class_order, dplyr::desc(RichFactor), dplyr::desc(Significance), dplyr::desc(Count))
+  df$.sector <- make.unique(as.character(df$ID))
+  if (!"TermLabel" %in% names(df)) {
+    df$TermLabel <- make_enhanced_term_label(df, "name")
+  }
+  df$TermLabel <- shorten_circos_label(df$TermLabel, width = ifelse(nrow(df) >= 18, 12, 15))
+  label_width <- max(nchar(gsub("\\n", "", df$TermLabel), type = "width"), na.rm = TRUE)
+  id_like_share <- mean(grepl("^(GO:|KO|ko|map|[a-z]{2,4})?[0-9]{5}$", gsub("\\s.*$", "", df$TermLabel)), na.rm = TRUE)
+  outer_label_cex <- ifelse(nrow(df) >= 24, 0.58, ifelse(nrow(df) >= 18, 0.66, 0.76))
+  if (isTRUE(id_like_share >= 0.65)) {
+    outer_label_cex <- outer_label_cex + 0.07
+  }
+  if (is.finite(label_width) && label_width > 14) {
+    outer_label_cex <- outer_label_cex * max(0.76, 14 / label_width)
+  }
+  outer_label_cex <- min(0.86, max(0.48, outer_label_cex * circos_text_scale))
+  class_colors <- get_category_colors(df$ClassI, palette)
+  sig_info <- make_significance_bins(df$Significance, palette)
+  max_count <- max(c(df$BgCount, df$SelectCount, df$UpCount, df$DownCount, df$Count), na.rm = TRUE)
+  if (!is.finite(max_count) || max_count <= 0) {
+    max_count <- 1
+  }
+  axis_info <- circos_count_axis(max_count)
+  count_x <- axis_info$map
+  axis_max <- axis_info$max_x
+  sector_mid <- axis_max / 2
+  tile_half_width <- max(0.18, min(0.36, axis_max * 0.17))
+  base_gap <- ifelse(nrow(df) >= 18, 1.05, 1.45)
+  gap_after <- rep(base_gap, nrow(df))
+  class_boundary <- c(df$ClassI[-1] != df$ClassI[-nrow(df)], TRUE)
+  gap_after[class_boundary] <- ifelse(nrow(df) >= 18, 3.2, 4.2)
+
+  old_par <- par(no.readonly = TRUE)
+  on.exit(par(old_par), add = TRUE)
+  circlize::circos.clear()
+  on.exit(circlize::circos.clear(), add = TRUE)
+  par(mar = c(0.2, 0.2, 0.2, 4.2), xpd = NA, family = font_family)
+
+  circlize::circos.par(
+    start.degree = 90,
+    gap.after = gap_after,
+    track.margin = c(0.004, 0.004),
+    cell.padding = c(0, 0, 0, 0),
+    canvas.xlim = c(-1.1, 1.38),
+    canvas.ylim = c(-1.03, 1.03),
+    points.overflow.warning = FALSE
+  )
+  circlize::circos.initialize(
+    factors = df$.sector,
+    xlim = cbind(rep(0, nrow(df)), rep(axis_max, nrow(df)))
+  )
+
+  circlize::circos.trackPlotRegion(
+    ylim = c(0, 1), track.height = 0.11, bg.border = NA,
+    panel.fun = function(x, y) {
+      i <- match(circlize::CELL_META$sector.index, df$.sector)
+      circlize::circos.rect(0, 0.08, axis_max, 0.86, col = class_colors[[df$ClassI[[i]]]], border = "white", lwd = 0.45)
+      circlize::circos.text(
+        sector_mid, 0.48, df$TermLabel[[i]],
+        facing = sector_bending_facing(),
+        niceFacing = TRUE,
+        cex = outer_label_cex, font = 2,
+        col = contrast_text_color(class_colors[[df$ClassI[[i]]]])
+      )
+      circlize::circos.axis(
+        h = 1,
+        major.at = axis_info$at,
+        labels = axis_info$labels,
+        labels.cex = 0.55,
+        labels.font = 1,
+        direction = "outside",
+        major.tick.length = circlize::mm_y(2.35),
+        minor.ticks = 0,
+        labels.facing = "clockwise",
+        labels.niceFacing = TRUE,
+        labels.pos.adjust = FALSE,
+        lwd = 0.85
+      )
+    }
+  )
+
+  circlize::circos.trackPlotRegion(
+    ylim = c(0, 1), track.height = 0.065, bg.border = NA,
+    panel.fun = function(x, y) {
+      i <- match(circlize::CELL_META$sector.index, df$.sector)
+      label <- format(round(df$BgCount[[i]]), scientific = FALSE, trim = TRUE)
+      rect_width <- count_width(df$BgCount[[i]], axis_max, count_x)
+      circlize::circos.rect(
+        0, 0.16,
+        rect_width, 0.84,
+        col = sig_info$color[[i]], border = NA
+      )
+      circlize::circos.text(
+        count_label_x(rect_width, axis_max), 0.5, label,
+        facing = sector_bending_facing(),
+        niceFacing = TRUE,
+        cex = 0.45 * circos_text_scale, col = contrast_text_color(sig_info$color[[i]])
+      )
+    }
+  )
+
+  if (grouped) {
+    circlize::circos.trackPlotRegion(
+      ylim = c(0, 1), track.height = 0.078, bg.border = NA,
+      panel.fun = function(x, y) {
+        i <- match(circlize::CELL_META$sector.index, df$.sector)
+        up_label <- as.character(df$UpCount[[i]])
+        down_label <- as.character(df$DownCount[[i]])
+        up_count <- safe_numeric(df$UpCount[[i]])
+        down_count <- safe_numeric(df$DownCount[[i]])
+        group_total <- up_count + down_count
+        width_total <- count_width(group_total, axis_max, count_x)
+        up_width <- if (group_total > 0) width_total * up_count / group_total else 0
+        down_width <- if (group_total > 0) width_total * down_count / group_total else 0
+        if (df$UpCount[[i]] > 0) {
+          circlize::circos.rect(
+            0, 0.18,
+            up_width, 0.82,
+            col = palette$group[["Up-regulated"]], border = NA
+          )
+          circlize::circos.text(
+            count_label_x(up_width, axis_max), 0.5, up_label,
+            facing = sector_bending_facing(),
+            niceFacing = TRUE,
+            cex = 0.42 * circos_text_scale, col = contrast_text_color(palette$group[["Up-regulated"]])
+          )
+        }
+        if (df$DownCount[[i]] > 0) {
+          circlize::circos.rect(
+            up_width, 0.18,
+            up_width + down_width, 0.82,
+            col = palette$group[["Down-regulated"]], border = NA
+          )
+          circlize::circos.text(
+            pmin(axis_max - 0.02, pmax(up_width + down_width / 2, up_width + 0.08)), 0.5, down_label,
+            facing = sector_bending_facing(),
+            niceFacing = TRUE,
+            cex = 0.42 * circos_text_scale, col = contrast_text_color(palette$group[["Down-regulated"]])
+          )
+        }
+      }
+    )
+  } else {
+    circlize::circos.trackPlotRegion(
+      ylim = c(0, 1), track.height = 0.075, bg.border = NA,
+      panel.fun = function(x, y) {
+        i <- match(circlize::CELL_META$sector.index, df$.sector)
+        label <- as.character(df$SelectCount[[i]])
+        rect_width <- count_width(df$SelectCount[[i]], axis_max, count_x)
+        circlize::circos.rect(
+          0, 0.18,
+          rect_width, 0.82,
+          col = palette$selected, border = NA
+        )
+        circlize::circos.text(
+          count_label_x(rect_width, axis_max), 0.5, label,
+          facing = sector_bending_facing(),
+          niceFacing = TRUE,
+          cex = 0.44 * circos_text_scale, col = contrast_text_color(palette$selected)
+        )
+      }
+    )
+  }
+
+  circlize::circos.trackPlotRegion(
+    ylim = c(0, 1), track.height = 0.44, bg.col = palette$rich_bg, bg.border = "white",
+    panel.fun = function(x, y) {
+      i <- match(circlize::CELL_META$sector.index, df$.sector)
+      for (grid_y in seq(0.2, 1, by = 0.2)) {
+        circlize::circos.lines(c(0, axis_max), c(grid_y, grid_y), col = palette$grid, lwd = 0.35)
+      }
+      circlize::circos.rect(
+        0, 0, axis_max, df$RichFactor[[i]],
+        col = class_colors[[df$ClassI[[i]]]], border = NA
+      )
+    }
+  )
+
+  draw_center_legend(grouped, palette)
+  class_legend_names <- names(class_colors)
+  if (any(class_legend_names %in% c("BP", "MF", "CC"))) {
+    preferred_order <- c("BP", "MF", "CC")
+    class_legend_names <- c(
+      preferred_order[preferred_order %in% class_legend_names],
+      setdiff(class_legend_names, preferred_order)
+    )
+  }
+  class_legend_labels <- format_class_label(class_legend_names)
+  if (!any(class_legend_names %in% c("BP", "MF", "CC"))) {
+    class_legend_labels <- stringr::str_wrap(class_legend_labels, width = 28)
+  }
+  legend(
+    x = 1.08, y = 0.62,
+    legend = class_legend_labels,
+    fill = unname(class_colors[class_legend_names]),
+    border = NA,
+    bty = "n",
+    cex = 0.66,
+    title = ifelse(any(df$ClassI %in% c("BP", "CC", "MF")), "", "Class I"),
+    xpd = NA
+  )
+  legend(
+    x = 1.08, y = -0.1,
+    legend = sig_info$legend_labels,
+    pch = 21,
+    pt.bg = sig_info$legend_colors,
+    col = sig_info$legend_colors,
+    pt.cex = 1.45,
+    bty = "n",
+    cex = 0.68,
+    title = paste0("-log10(", plot_obj$metric %||% "Pvalue", ")"),
+    xpd = NA
+  )
+}
+
+print_or_draw_enhanced_plot <- function(plot_obj) {
+  if (identical(plot_obj$kind, "circos")) {
+    draw_enrichment_circos(plot_obj)
+  } else if (inherits(plot_obj$plot, c("grob", "gTree", "gtable"))) {
+    grid::grid.draw(plot_obj$plot)
+  } else {
+    print(plot_obj$plot)
+  }
+}
+
+open_plot_device <- function(file, width, height, device, dpi = 600) {
+  if (device == "pdf") {
+    if (capabilities("cairo")) {
+      grDevices::cairo_pdf(filename = file, width = width, height = height, onefile = FALSE)
+    } else {
+      grDevices::pdf(file = file, width = width, height = height, onefile = FALSE, useDingbats = FALSE)
+    }
+  } else if (device == "png") {
+    if (capabilities("cairo")) {
+      grDevices::png(filename = file, width = width, height = height, units = "in", res = dpi, type = "cairo-png")
+    } else {
+      grDevices::png(filename = file, width = width, height = height, units = "in", res = dpi)
+    }
+  } else if (device == "svg") {
+    grDevices::svg(filename = file, width = width, height = height)
+  } else {
+    stop("不支持的导出格式：", device)
+  }
+}
+
+save_ggplot_file <- function(file, plot, width, height, device, dpi = 600) {
+  open_plot_device(file, width, height, device, dpi = dpi)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  if (inherits(plot, c("grob", "gTree", "gtable"))) {
+    grid::grid.draw(plot)
+  } else {
+    print(plot)
+  }
+  invisible(TRUE)
+}
+
+save_enhanced_plot <- function(file, plot_obj, width, height, device) {
+  if (!identical(plot_obj$kind, "circos")) {
+    save_ggplot_file(file, plot_obj$plot, width, height, device)
+    return(invisible(TRUE))
+  }
+
+  open_plot_device(file, width, height, device)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  draw_enrichment_circos(plot_obj)
+  invisible(TRUE)
+}
+
 dataset_meta <- load_dataset_config("dataset.config")
 
 for (pkg_name in dataset_meta$package_name) {
-  suppressPackageStartupMessages(
-    library(pkg_name, character.only = TRUE, quietly = TRUE, warn.conflicts = FALSE)
-  )
+  if (requireNamespace(pkg_name, quietly = TRUE)) {
+    suppressPackageStartupMessages(
+      library(pkg_name, character.only = TRUE, quietly = TRUE, warn.conflicts = FALSE)
+    )
+  }
 }
 
 species_choices <- stats::setNames(dataset_meta$package_name, dataset_meta$display_name)
 default_species <- dataset_meta$package_name[[1]]
 
-pathway2name <- read_csv("~/Rscripts/enrichment/pathway2name.csv")
+pathway2name <- load_pathway2name("~/Rscripts/enrichment/pathway2name.csv")
 
 ui <- dashboardPage(
   dashboardHeader(title = "富集分析平台"),
@@ -92,7 +2089,8 @@ ui <- dashboardPage(
       menuItem("富集分析", tabName = "enrichment", icon = icon("chart-line")),
       menuItem("GO结果", tabName = "go_results", icon = icon("table")),
       menuItem("KEGG结果", tabName = "kegg_results", icon = icon("table")),
-      menuItem("结果可视化", tabName = "visualization", icon = icon("chart-bar")),
+      menuItem("结果可视化（基础版）", tabName = "visualization", icon = icon("chart-bar")),
+      menuItem("结果可视化（增强版）", tabName = "visualization_enhanced", icon = icon("project-diagram")),
       menuItem("更新日志", tabName = "changelog", icon = icon("history"))
     )
   ),
@@ -337,6 +2335,21 @@ ui <- dashboardPage(
             
             div(
               style = "padding: 20px;",
+
+              h3("v1.4.0", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
+              h5("更新日期：2026年6月30日", style = "color: #666; margin-bottom: 15px;"),
+              tags$ul(
+                style = "font-size: 15px; line-height: 1.8;",
+                tags$li("新增结果可视化（增强版），提供GO/KEGG分类柱状图、富集分析circos图和富集差异气泡图"),
+                tags$li("增强版支持上调/下调分组文件，提供up/down模板下载，并支持csv、tsv、xls、xlsx上传"),
+                tags$li("增强版筛选改为可组合选项，默认qvalue < 0.05并显示Top 20"),
+                tags$li("增强版新增标签显示方式和显示条目/通路控件，可手动剔除不需要的条目"),
+                tags$li("GO/KEGG分类柱状图改为连续图框，BP/MF/CC或KEGG Class I显示在底部"),
+                tags$li("绘图和导出流程增加进度提示，并修复PDF下载设备兼容问题"),
+                tags$li("KEGG分类柱状图使用KEGG BRITE br08901的Class II分类，并按需从KEGG REST加载最新分类"),
+                tags$li("绘图配色更新为低饱和Nature风格配色")
+              ),
+              br(),
               
               h3("v1.3.2", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
               h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
@@ -407,11 +2420,11 @@ ui <- dashboardPage(
         )
       ),
       
-      # 结果可视化页面
+      # 结果可视化（基础版）页面
       tabItem(tabName = "visualization",
         fluidRow(
           box(
-            title = "可视化参数设置", status = "primary", solidHeader = TRUE, width = 4,
+            title = "基础版可视化参数设置", status = "primary", solidHeader = TRUE, width = 4,
             
             conditionalPanel(
               condition = "!output.go_done && !output.kegg_done",
@@ -453,8 +2466,8 @@ ui <- dashboardPage(
               h5("图表主题"),
               selectInput(
                 "gg_theme", "选择主题：",
-                choices = c("bw", "classic", "minimal", "gray", "light", "void"),
-                selected = "bw"
+                choices = c("nature", "bw", "classic", "minimal", "gray", "light", "void"),
+                selected = "nature"
               ),
               
               h5("左侧坐标轴标签"),
@@ -484,8 +2497,8 @@ ui <- dashboardPage(
               
               h5("颜色设置"),
               fluidRow(
-                column(6, colourInput("low_color", "低值颜色：", value = "#3F5EFB")),
-                column(6, colourInput("high_color", "高值颜色：", value = "#DD1818"))
+                column(6, colourInput("low_color", "低值颜色：", value = "#42949E")),
+                column(6, colourInput("high_color", "高值颜色：", value = "#B64342"))
               ),
               
               h5("字体设置"),
@@ -509,7 +2522,7 @@ ui <- dashboardPage(
           ),
           
           box(
-            title = "可视化结果", status = "primary", solidHeader = TRUE, width = 8,
+            title = "基础版可视化结果", status = "primary", solidHeader = TRUE, width = 8,
             
             conditionalPanel(
               condition = "output.plot_generated",
@@ -532,6 +2545,205 @@ ui <- dashboardPage(
             )
           )
         )
+      ),
+
+      # 结果可视化（增强版）页面
+      tabItem(tabName = "visualization_enhanced",
+        fluidRow(
+          box(
+            title = "增强版可视化参数设置", status = "primary", solidHeader = TRUE, width = 4,
+
+            conditionalPanel(
+              condition = "!output.go_done && !output.kegg_done",
+              div(
+                h5("请先完成GO或KEGG富集分析", style = "color: #d9534f;"),
+                style = "text-align: center; padding: 20px;"
+              )
+            ),
+
+            conditionalPanel(
+              condition = "output.go_done || output.kegg_done",
+              div(
+                style = "background-color: #f8fbfd; border-left: 4px solid #3c8dbc; padding: 10px 12px; margin-bottom: 12px;",
+                tags$strong("使用说明"),
+                tags$ul(
+                  style = "padding-left: 18px; margin-bottom: 0;",
+                  tags$li("分类柱状图默认不需要分组文件；选择分组、circos或差异气泡图时需上传gene_id/group分组文件。"),
+                  tags$li("KEGG分类使用KEGG BRITE Class II，首次生成KEGG增强图时会联网读取最新分类。"),
+                  tags$li("筛选可同时启用p/q阈值和Top N；也可在下方取消勾选不想显示的条目。"),
+                  tags$li("配色可选择多套Nature风格，或选择“基迪奥风格”贴近效果图；色块文字会自动切换黑/白以保证可读性。")
+                )
+              ),
+
+              h5("数据与图形"),
+              radioButtons("enhanced_data_type", "选择要可视化的数据：",
+                          choices = list("GO分析结果" = "go", "KEGG分析结果" = "kegg"),
+                          selected = "go"),
+              selectInput("enhanced_plot_type", "增强图类型：",
+                         choices = list(
+                           "分类柱状图" = "category_bar",
+                           "富集分析circos图" = "circos",
+                           "富集差异气泡图" = "difference_bubble"
+                         ),
+                         selected = "category_bar"),
+
+              h5("标签显示"),
+              radioButtons("enhanced_label_mode", "通路/条目标签：",
+                          choices = list(
+                            "只显示ID号" = "id",
+                            "只显示通路名称" = "name",
+                            "通路ID+名称" = "id_name"
+                          ),
+                          selected = "name"),
+
+              h5("配色方案"),
+              selectInput(
+                "enhanced_palette", "选择增强图配色：",
+                choices = enhanced_palette_choices(),
+                selected = "nature_classic"
+              ),
+              p("色块内文字会按背景明暗自动切换深色或白色，以保证可读性。", style = "color: #666; margin-top: -6px;"),
+
+              conditionalPanel(
+                condition = "input.enhanced_plot_type == 'category_bar'",
+                radioButtons("enhanced_bar_mode", "分类柱状图形式：",
+                            choices = list(
+                              "不分组（默认）" = "plain",
+                              "上调/下调肩并肩式" = "dodge",
+                              "上调/下调堆叠式" = "stack"
+                            ),
+                            selected = "plain")
+              ),
+              conditionalPanel(
+                condition = "input.enhanced_plot_type == 'circos'",
+                radioButtons("enhanced_circos_mode", "circos图形式：",
+                            choices = list(
+                              "区分上调/下调" = "grouped",
+                              "不区分上调/下调" = "plain"
+                            ),
+                            selected = "grouped"),
+                div(
+                  style = "background-color: #fffdf7; border-left: 4px solid #d8a334; padding: 10px 12px; margin: 8px 0 12px 0;",
+                  tags$strong("circos图解读"),
+                  tags$ul(
+                    style = "padding-left: 18px; margin-bottom: 0;",
+                    tags$li("每个扇区代表一个GO条目或KEGG通路；外圈彩色块表示所属GO本体或KEGG Class I，扇区先按大类分组，再在大类内按Rich Factor从高到低排列。"),
+                    tags$li("最外侧标尺为基因数量的对数刻度，1、10、100、1000用于比较不同扇区中色块长度对应的数量级。"),
+                    tags$li("显著性色块用颜色深浅表示-log10(p/q值)：颜色越深，富集显著性越强；色块内数字为该条目的背景或注释基因数。"),
+                    tags$li("区分上调/下调时，中间红蓝色块分别表示上调和下调富集基因数；不区分时显示选中基因数。"),
+                    tags$li("最内层柱高表示Rich Factor，柱越高说明输入基因在该条目背景中的占比越高。"),
+                    tags$li("建议仅显示通路ID，并将条目数控制在20以内，以获得最接近发表图的排版。")
+                  )
+                )
+              ),
+              conditionalPanel(
+                condition = "input.enhanced_plot_type == 'difference_bubble'",
+                checkboxInput("enhanced_show_bubble_title", "显示右侧Top条目标题", value = TRUE),
+                div(
+                  style = "background-color: #f7fbff; border-left: 4px solid #5c8eb8; padding: 10px 12px; margin: 8px 0 12px 0;",
+                  tags$strong("气泡图解读"),
+                  tags$ul(
+                    style = "padding-left: 18px; margin-bottom: 0;",
+                    tags$li("横轴为上下调方向分数：(上调基因数-下调基因数)/(上调基因数+下调基因数)，越靠右越偏上调，越靠左越偏下调。"),
+                    tags$li("纵轴为所选显著性指标的-log10值，越高说明富集越显著；水平参考线对应0.05阈值。"),
+                    tags$li("气泡大小表示富集基因数量，颜色表示GO本体或KEGG Class I；右侧表格列出当前Top条目的ID和Description。")
+                  )
+                )
+              ),
+
+              h5("分组文件"),
+              conditionalPanel(
+                condition = "input.enhanced_plot_type == 'difference_bubble' || (input.enhanced_plot_type == 'category_bar' && input.enhanced_bar_mode != 'plain') || (input.enhanced_plot_type == 'circos' && input.enhanced_circos_mode != 'plain')",
+                fileInput("enhanced_group_file", "上传上调/下调分组文件：",
+                          accept = c(".csv", ".tsv", ".txt", ".xls", ".xlsx")),
+                downloadButton("download_group_template", "下载分组文件模板", class = "btn-download btn-info"),
+                p("模板字段：gene_id, group；建议group填写up或down。", style = "color: #666; margin-top: 8px;")
+              ),
+              conditionalPanel(
+                condition = "(input.enhanced_plot_type == 'category_bar' && input.enhanced_bar_mode == 'plain') || (input.enhanced_plot_type == 'circos' && input.enhanced_circos_mode == 'plain')",
+                p("当前不分组图不需要上传分组文件。", style = "color: #666;")
+              ),
+
+              h5("筛选参数"),
+              checkboxGroupInput("enhanced_filter_options", "条目筛选方式：",
+                                 choices = list(
+                                   "启用p/q阈值筛选" = "threshold",
+                                   "启用Top N筛选" = "top_n"
+                                 ),
+                                 selected = c("threshold", "top_n")),
+              selectInput("enhanced_metric", "显著性指标：",
+                         choices = list("pvalue" = "pvalue", "qvalue" = "qvalue", "p.adjust" = "p.adjust"),
+                         selected = "qvalue"),
+              conditionalPanel(
+                condition = "input.enhanced_filter_options && input.enhanced_filter_options.indexOf('threshold') >= 0",
+                numericInput("enhanced_threshold", "阈值（小于）：", value = 0.05, min = 0, max = 1, step = 0.01)
+              ),
+              conditionalPanel(
+                condition = "input.enhanced_filter_options && input.enhanced_filter_options.indexOf('top_n') >= 0",
+                numericInput("enhanced_top_n", "显示前N个条目：", value = 20, min = 1, max = 100, step = 1),
+                selectInput("enhanced_top_by", "Top N排序：",
+                           choices = list("按所选显著性指标排序" = "metric", "按基因数量排序" = "count"),
+                           selected = "metric")
+              ),
+              pickerInput(
+                "enhanced_keep_terms", "显示条目/通路：",
+                choices = NULL,
+                selected = NULL,
+                multiple = TRUE,
+                options = list(
+                  `actions-box` = TRUE,
+                  `live-search` = TRUE,
+                  `selected-text-format` = "count > 3",
+                  `none-selected-text` = "未选择任何条目",
+                  `count-selected-text` = "{0} 个条目已选择"
+                )
+              ),
+              p("默认全选；取消勾选会先剔除对应条目，再执行阈值和Top N筛选，Top N会自动由下一条候选补位；未选中的剔除项会保留在列表中，方便重新勾选恢复。", style = "color: #666; margin-top: -4px;"),
+
+              h5("图片设置"),
+              fluidRow(
+                column(6, numericInput("enhanced_plot_width", "宽度(英寸)：", value = 13, min = 6, max = 24, step = 0.5)),
+                column(6, numericInput("enhanced_plot_height", "高度(英寸)：", value = 10, min = 4, max = 20, step = 0.5))
+              ),
+              p("切换增强图类型时会自动填入推荐图片比例；气泡图默认使用更宽的横版比例，分类柱状图和circos图默认使用接近参考图的比例。", style = "color: #666; margin-top: -4px;"),
+              fluidRow(
+                column(6, selectInput("enhanced_font_family", "字体：",
+                                      choices = list("Arial" = "Arial",
+                                                     "Times New Roman" = "Times New Roman",
+                                                     "宋体" = "SimSun"),
+                                      selected = "Arial")),
+                column(6, numericInput("enhanced_font_size", "基础字号：", value = 10, min = 6, max = 18, step = 0.5))
+              ),
+
+              br(),
+              actionButton("generate_enhanced_plot", "生成增强图表", class = "btn-primary btn-lg", width = "100%")
+            )
+          ),
+
+          box(
+            title = "增强版可视化结果", status = "primary", solidHeader = TRUE, width = 8,
+
+            conditionalPanel(
+              condition = "output.enhanced_plot_generated",
+              br(),
+              plotOutput("enhanced_enrichment_plot", width = "100%", height = "700px"),
+              br(),
+              fluidRow(
+                column(4, downloadButton("download_enhanced_pdf", "下载PDF", class = "btn-download btn-info")),
+                column(4, downloadButton("download_enhanced_png", "下载PNG", class = "btn-download btn-info")),
+                column(4, downloadButton("download_enhanced_svg", "下载SVG", class = "btn-download btn-info"))
+              )
+            ),
+
+            conditionalPanel(
+              condition = "!output.enhanced_plot_generated",
+              div(
+                h4("请设置参数并生成增强图表", style = "color: #666;"),
+                style = "text-align: center; padding: 50px;"
+              )
+            )
+          )
+        )
       )
     ),
     
@@ -548,7 +2760,7 @@ ui <- dashboardPage(
       div(
         style = "max-width: 1200px; margin: 0 auto;",
         h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #ecf0f1;"),
-        p("版本：1.3.2  | 日期：2026/3/27"),
+        p("版本：1.4.0  | 日期：2026/7/1"),
         p("作者：朱云涛 | 北京林业大学园林学院")
       )
     )
@@ -557,15 +2769,30 @@ ui <- dashboardPage(
 
 server <- function(input, output, session) {
   options(shiny.maxRequestSize = 100*1024^2)
-  
+
   values <- reactiveValues(
     gene_ids = NULL,
     go_result = NULL,
     kegg_result = NULL,
     current_plot = NULL,
+    current_enhanced_plot = NULL,
+    kegg_class = NULL,
+    enhanced_keep_key = NULL,
+    enhanced_filter_key = NULL,
+    enhanced_hidden_terms = character(),
+    enhanced_choice_ids = character(),
     duplicate_info = NULL
   )
-  
+
+  observeEvent(input$enhanced_plot_type, {
+    if (identical(input$enhanced_plot_type, "difference_bubble")) {
+      updateNumericInput(session, "enhanced_plot_width", value = 13)
+      updateNumericInput(session, "enhanced_plot_height", value = 7.2)
+    } else {
+      updateNumericInput(session, "enhanced_plot_width", value = 13)
+      updateNumericInput(session, "enhanced_plot_height", value = 10)
+    }
+  }, ignoreInit = TRUE)
   map_species <- function(db) {
     matched <- dataset_meta %>% dplyr::filter(package_name == db)
     if (nrow(matched) == 0) {
@@ -894,25 +3121,30 @@ server <- function(input, output, session) {
         orgdb <- get_orgdb(input$species)
         
         incProgress(0.5, detail = "提取KEGG注释...")
-        
-        kegg_anno <- AnnotationDbi::select(orgdb,
-                                          keys = keys(orgdb, keytype="GID"),
-                                          columns = c("GID", "KEGG_pathway"),
-                                          keytype = "GID")
-        
-        kegg_anno <- kegg_anno[!is.na(kegg_anno$KEGG_pathway), ]
-        
-        if (nrow(kegg_anno) == 0) {
-          showNotification("该物种数据库中无KEGG通路注释信息", type = "error", duration = 5)
+
+        anno_info <- get_annotation_info(input$species)
+        kegg_info <- get_kegg_term2gene(orgdb, anno_info$keytype)
+        term2gene <- kegg_info$term2gene
+        overlap_ids <- intersect(values$gene_ids, unique(term2gene$gene_id))
+
+        if (length(overlap_ids) == 0) {
+          db_preview <- paste(head(unique(term2gene$gene_id), 6), collapse = ", ")
+          showNotification(
+            paste0(
+              "KEGG富集未运行：输入基因ID与KEGG注释无重叠（keyType=", kegg_info$gene_keytype, "）。",
+              "请核对ID格式。数据库示例ID：", db_preview
+            ),
+            type = "warning",
+            duration = 10
+          )
+          values$kegg_result <- NULL
           return()
         }
-        
-        term2gene <- kegg_anno[, c("KEGG_pathway", "GID")]
         
         incProgress(0.7, detail = "运行KEGG富集...")
         
         kegg_result <- enricher(
-          gene = values$gene_ids,
+          gene = overlap_ids,
           TERM2GENE = term2gene,
           pAdjustMethod = "BH",
           pvalueCutoff = 1,
@@ -929,7 +3161,19 @@ server <- function(input, output, session) {
           
           # 过滤掉NA的pathway ID,然后添加pathway名称
           if (!is.null(kegg_df$ID) && any(!is.na(kegg_df$ID))) {
-            kegg_df$PathwayName <- pathway2name$Name[match(kegg_df$ID, pathway2name$Pathway)]
+            local_pathway_names <- pathway2name
+            if (nrow(local_pathway_names) > 0 && all(c("Pathway", "Name") %in% names(local_pathway_names))) {
+              local_pathway_names$PathwayCode <- normalize_kegg_pathway_id(local_pathway_names$Pathway)
+              kegg_df$PathwayName <- local_pathway_names$Name[match(normalize_kegg_pathway_id(kegg_df$ID), local_pathway_names$PathwayCode)]
+            } else {
+              kegg_df$PathwayName <- NA_character_
+            }
+            kegg_df$Description <- ifelse(
+              !is.na(kegg_df$PathwayName) & kegg_df$PathwayName != "" &
+                (is.na(kegg_df$Description) | kegg_df$Description == "" | kegg_df$Description == kegg_df$ID),
+              kegg_df$PathwayName,
+              kegg_df$Description
+            )
           } else {
             kegg_df$PathwayName <- NA
           }
@@ -1086,10 +3330,280 @@ server <- function(input, output, session) {
       write_csv(values$kegg_result, file)
     }
   )
+
+  output$download_group_template <- downloadHandler(
+    filename = function() {
+      "enrichment_group_template.csv"
+    },
+    content = function(file) {
+      template <- data.frame(
+        gene_id = c("Gene001", "Gene002", "Gene003", "Gene004"),
+        group = c("up", "down", "up", "down"),
+        stringsAsFactors = FALSE
+      )
+      readr::write_csv(template, file)
+    }
+  )
+
+  get_enhanced_group <- function(required = FALSE) {
+    group_df <- read_group_mapping(input$enhanced_group_file)
+    if (required && is.null(group_df)) {
+      stop("当前图形需要上传上调/下调分组文件")
+    }
+    group_df
+  }
+
+  get_enhanced_source_data <- function(analysis_type) {
+    if (analysis_type == "go") {
+      req(values$go_result)
+      df <- add_enrichment_basics(values$go_result, "go")
+      df <- apply_go_level2(df)
+    } else {
+      req(values$kegg_result)
+      df <- add_enrichment_basics(values$kegg_result, "kegg")
+      if (is.null(values$kegg_class)) {
+        values$kegg_class <- load_kegg_brite_class()
+      }
+      df <- apply_kegg_class(df, values$kegg_class)
+    }
+    df
+  }
+
+  get_enhanced_candidate_data <- function(analysis_type, hidden_terms = NULL) {
+    df <- get_enhanced_source_data(analysis_type)
+    df$TermLabel <- make_enhanced_term_label(df, input$enhanced_label_mode %||% "name")
+    filter_enhanced_terms(
+      df,
+      filter_options = input$enhanced_filter_options %||% character(),
+      metric = input$enhanced_metric %||% "qvalue",
+      threshold = input$enhanced_threshold %||% 0.05,
+      top_n = input$enhanced_top_n %||% 20,
+      top_by = input$enhanced_top_by %||% "metric",
+      keep_terms = NULL,
+      hidden_terms = hidden_terms
+    )
+  }
+
+  observe({
+    analysis_type <- input$enhanced_data_type %||% "go"
+    base_key <- paste(
+      analysis_type,
+      input$enhanced_label_mode %||% "name",
+      paste(input$enhanced_filter_options %||% character(), collapse = ","),
+      input$enhanced_metric %||% "qvalue",
+      input$enhanced_threshold %||% 0.05,
+      input$enhanced_top_n %||% 20,
+      input$enhanced_top_by %||% "metric",
+      sep = "::"
+    )
+    term_state <- tryCatch({
+      source_df <- get_enhanced_source_data(analysis_type)
+      source_df$TermLabel <- make_enhanced_term_label(source_df, input$enhanced_label_mode %||% "name")
+      reset_picker <- !identical(isolate(values$enhanced_filter_key), base_key)
+      if (reset_picker) {
+        values$enhanced_filter_key <- base_key
+      }
+      enhanced_term_picker_state(
+        source_df,
+        filter_options = input$enhanced_filter_options %||% character(),
+        metric = input$enhanced_metric %||% "qvalue",
+        threshold = input$enhanced_threshold %||% 0.05,
+        top_n = input$enhanced_top_n %||% 20,
+        top_by = input$enhanced_top_by %||% "metric",
+        previous_hidden = isolate(values$enhanced_hidden_terms %||% character()),
+        previous_choices = isolate(values$enhanced_choice_ids %||% character()),
+        current_selection = isolate(input$enhanced_keep_terms),
+        reset = reset_picker
+      )
+    }, error = function(e) character())
+
+    if (is.character(term_state)) {
+      term_choices <- term_state
+      selected_terms <- character()
+      values$enhanced_hidden_terms <- character()
+      values$enhanced_choice_ids <- character()
+    } else {
+      term_choices <- term_state$choices
+      selected_terms <- term_state$selected
+      values$enhanced_hidden_terms <- term_state$hidden
+      values$enhanced_choice_ids <- term_state$choice_ids
+    }
+
+    updatePickerInput(
+      session,
+      "enhanced_keep_terms",
+      choices = term_choices,
+      selected = selected_terms
+    )
+  })
+
+  observeEvent(input$generate_enhanced_plot, {
+    withProgress(message = "正在绘图中...", value = 0, {
+      tryCatch({
+        incProgress(0.12, detail = "正在读取绘图参数")
+        analysis_type <- input$enhanced_data_type %||% "go"
+        plot_type <- input$enhanced_plot_type %||% "category_bar"
+        bar_mode <- input$enhanced_bar_mode %||% "plain"
+        circos_mode <- input$enhanced_circos_mode %||% "grouped"
+        palette_id <- input$enhanced_palette %||% "nature_classic"
+        enhanced_font_family <- input$enhanced_font_family %||% "Arial"
+        enhanced_font_size <- input$enhanced_font_size %||% 10
+        group_required <- plot_type == "difference_bubble" ||
+          (plot_type == "circos" && circos_mode == "grouped") ||
+          (plot_type == "category_bar" && bar_mode != "plain")
+
+        incProgress(0.18, detail = "正在准备富集结果")
+        group_df <- get_enhanced_group(required = group_required)
+        plot_data <- get_enhanced_source_data(analysis_type)
+        plot_data <- add_group_stats(plot_data, group_df)
+        plot_data$TermLabel <- make_enhanced_term_label(plot_data, input$enhanced_label_mode %||% "name")
+        current_keep_terms <- input$enhanced_keep_terms
+        hidden_terms <- values$enhanced_hidden_terms %||% character()
+        if (!is.null(current_keep_terms)) {
+          hidden_terms <- union(
+            hidden_terms,
+            setdiff(values$enhanced_choice_ids %||% character(), current_keep_terms)
+          )
+        }
+        hidden_terms <- intersect(hidden_terms, plot_data$ID)
+
+        incProgress(0.25, detail = "正在筛选条目")
+        plot_data <- filter_enhanced_terms(
+          plot_data,
+          filter_options = input$enhanced_filter_options %||% character(),
+          metric = input$enhanced_metric %||% "qvalue",
+          threshold = input$enhanced_threshold %||% 0.05,
+          top_n = input$enhanced_top_n %||% 20,
+          top_by = input$enhanced_top_by %||% "metric",
+          keep_terms = NULL,
+          hidden_terms = hidden_terms
+        )
+        filter_note <- attr(plot_data, "filter_note")
+
+        if (nrow(plot_data) == 0) {
+          showNotification("当前筛选条件下没有可绘制的增强图数据", type = "warning", duration = 5)
+          return()
+        }
+        if (!is.null(filter_note)) {
+          showNotification(filter_note, type = "message", duration = 5)
+        }
+
+        incProgress(0.35, detail = "正在生成图形")
+        if (plot_type == "category_bar") {
+          p <- make_category_bar_plot(
+            plot_data,
+            group_df = group_df,
+            mode = bar_mode,
+            analysis_type = analysis_type,
+            total_genes = length(values$gene_ids),
+            label_mode = input$enhanced_label_mode %||% "name",
+            palette_id = palette_id,
+            plot_width = input$enhanced_plot_width %||% 13,
+            plot_height = input$enhanced_plot_height %||% 10,
+            font_family = enhanced_font_family,
+            base_size = enhanced_font_size
+          )
+          values$current_enhanced_plot <- list(kind = "ggplot", plot = p)
+        } else if (plot_type == "difference_bubble") {
+          p <- make_difference_bubble_plot(
+            plot_data,
+            analysis_type = analysis_type,
+            metric = input$enhanced_metric %||% "qvalue",
+            top_n = input$enhanced_top_n %||% 20,
+            palette_id = palette_id,
+            font_family = enhanced_font_family,
+            base_size = enhanced_font_size,
+            show_table_title = isTRUE(input$enhanced_show_bubble_title)
+          )
+          values$current_enhanced_plot <- list(kind = "ggplot", plot = p)
+        } else {
+          values$current_enhanced_plot <- list(
+            kind = "circos",
+            data = plot_data,
+            title = if (analysis_type == "go") "GO enrichment circos" else "KEGG enrichment circos",
+            top_n = input$enhanced_top_n %||% 20,
+            metric = input$enhanced_metric %||% "qvalue",
+            grouped = identical(circos_mode, "grouped"),
+            palette_id = palette_id,
+            font_family = enhanced_font_family,
+            base_size = enhanced_font_size
+          )
+        }
+
+        incProgress(0.1, detail = "正在完成")
+        showNotification("增强图表生成成功！", type = "message", duration = 3)
+      }, error = function(e) {
+        values$current_enhanced_plot <- NULL
+        values$last_enhanced_error <- e$message
+        showNotification(paste("增强图表生成失败：", e$message), type = "error", duration = 8)
+      })
+    })
+  })
+
+  output$enhanced_plot_generated <- reactive({
+    !is.null(values$current_enhanced_plot)
+  })
+  outputOptions(output, "enhanced_plot_generated", suspendWhenHidden = FALSE)
+
+  output$enhanced_enrichment_plot <- renderPlot({
+    req(values$current_enhanced_plot)
+    withProgress(message = "正在绘图中...", value = 0, {
+      incProgress(0.6, detail = "正在渲染图形")
+      print_or_draw_enhanced_plot(values$current_enhanced_plot)
+      incProgress(0.4, detail = "绘图完成")
+    })
+  }, width = function() input$enhanced_plot_width * 72, height = function() input$enhanced_plot_height * 72)
+
+  output$download_enhanced_pdf <- downloadHandler(
+    filename = function() {
+      timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
+      paste0("enhanced_enrichment_", input$enhanced_plot_type, "_", timestamp, ".pdf")
+    },
+    content = function(file) {
+      req(values$current_enhanced_plot)
+      withProgress(message = "正在导出PDF...", value = 0, {
+        incProgress(0.4, detail = "正在写入文件")
+        save_enhanced_plot(file, values$current_enhanced_plot, input$enhanced_plot_width, input$enhanced_plot_height, "pdf")
+        incProgress(0.6, detail = "导出完成")
+      })
+    }
+  )
+
+  output$download_enhanced_png <- downloadHandler(
+    filename = function() {
+      timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
+      paste0("enhanced_enrichment_", input$enhanced_plot_type, "_", timestamp, ".png")
+    },
+    content = function(file) {
+      req(values$current_enhanced_plot)
+      withProgress(message = "正在导出PNG...", value = 0, {
+        incProgress(0.4, detail = "正在写入文件")
+        save_enhanced_plot(file, values$current_enhanced_plot, input$enhanced_plot_width, input$enhanced_plot_height, "png")
+        incProgress(0.6, detail = "导出完成")
+      })
+    }
+  )
+
+  output$download_enhanced_svg <- downloadHandler(
+    filename = function() {
+      timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
+      paste0("enhanced_enrichment_", input$enhanced_plot_type, "_", timestamp, ".svg")
+    },
+    content = function(file) {
+      req(values$current_enhanced_plot)
+      withProgress(message = "正在导出SVG...", value = 0, {
+        incProgress(0.4, detail = "正在写入文件")
+        save_enhanced_plot(file, values$current_enhanced_plot, input$enhanced_plot_width, input$enhanced_plot_height, "svg")
+        incProgress(0.6, detail = "导出完成")
+      })
+    }
+  )
   
   # 生成图表
   observeEvent(input$generate_plot, {
-    tryCatch({
+    withProgress(message = "正在绘图中...", value = 0, {
+      tryCatch({
+      incProgress(0.15, detail = "正在准备数据")
       plot_data <- NULL
       
       if (input$plot_type == "go") {
@@ -1111,6 +3625,7 @@ server <- function(input, output, session) {
         plot_data <- values$kegg_result
       }
       
+      incProgress(0.25, detail = "正在筛选条目")
       # 数据筛选：P值阈值使用pvalue；q值优先使用qvalue，不可用时回退到p.adjust
       p_metric <- if ("pvalue" %in% colnames(plot_data)) {
         suppressWarnings(as.numeric(plot_data$pvalue))
@@ -1144,6 +3659,7 @@ server <- function(input, output, session) {
 
       plot_data <- dplyr::select(plot_data, -dplyr::any_of(c(".plot_p", ".plot_q")))
       
+      incProgress(0.25, detail = "正在生成图形")
       # 创建图表
       default_title <- if (input$plot_type == "go") {
         if (input$go_ontology == "none") "GO富集分析" else if (input$go_ontology == "by_ontology") "GO富集分析 - BP/MF/CC分类" else paste("GO富集分析 -", input$go_ontology)
@@ -1183,8 +3699,9 @@ server <- function(input, output, session) {
 
       if (input$chart_type == "dotplot") {
         p <- ggplot(plot_data, aes(x = Count, y = reorder(Label, Count))) +
-          geom_point(aes(size = Count, color = -log10(p.adjust))) +
-          scale_color_gradient(low = input$low_color, high = input$high_color) +
+          geom_point(aes(size = Count, color = -log10(p.adjust)), alpha = 0.9) +
+          scale_color_gradient(low = input$low_color, high = input$high_color, na.value = nature_palette[["neutral_mid"]]) +
+          scale_size_continuous(range = c(2.8, 9.5)) +
           scale_y_discrete(labels = function(x) str_wrap(x, width = 50)) +
           labs(
             title = plot_title,
@@ -1192,9 +3709,7 @@ server <- function(input, output, session) {
             y = y_title,
             color = color_legend_title,
             size = size_legend_title
-          ) +
-          theme_bw(base_family = input$font_family, base_size = 12) +
-          theme(axis.text.y = element_text(face = "bold"))
+          )
         if (!isTRUE(input$show_color_legend)) {
           p <- p + guides(color = "none")
         }
@@ -1206,17 +3721,16 @@ server <- function(input, output, session) {
         }
       } else {
         p <- ggplot(plot_data, aes(y = reorder(Label, Count), x = Count, fill = -log10(p.adjust))) +
-          geom_bar(stat = "identity") +
-          scale_fill_gradient(low = input$low_color, high = input$high_color) +
+          geom_col(width = 0.7, colour = "white", linewidth = 0.15) +
+          scale_fill_gradient(low = input$low_color, high = input$high_color, na.value = nature_palette[["neutral_mid"]]) +
+          scale_x_continuous(expand = expansion(mult = c(0, 0.08))) +
           scale_y_discrete(labels = function(x) str_wrap(x, width = 50)) +
           labs(
             title = plot_title,
             x = x_title,
             y = y_title,
             fill = color_legend_title
-          ) +
-          theme_classic(base_family = input$font_family, base_size = 12) +
-          theme(axis.text.y = element_text(face = "bold"))
+          )
         if (!isTRUE(input$show_color_legend)) {
           p <- p + guides(fill = "none")
         }
@@ -1226,21 +3740,17 @@ server <- function(input, output, session) {
       }
 
       # 主题切换
-      p <- p + switch(input$gg_theme,
-        "bw" = theme_bw(base_family = input$font_family, base_size = 12),
-        "classic" = theme_classic(base_family = input$font_family, base_size = 12),
-        "minimal" = theme_minimal(base_family = input$font_family, base_size = 12),
-        "gray" = theme_gray(base_family = input$font_family, base_size = 12),
-        "light" = theme_light(base_family = input$font_family, base_size = 12),
-        "void" = theme_void(base_family = input$font_family, base_size = 12),
-        theme_bw(base_family = input$font_family, base_size = 12)
-      )
+      p <- p +
+        basic_plot_theme(input$gg_theme, base_family = input$font_family, base_size = 12) +
+        theme(axis.text.y = element_text(face = "bold"))
       
       values$current_plot <- p
+      incProgress(0.35, detail = "绘图完成")
       showNotification("图表生成成功！", type = "message", duration = 3)
       
-    }, error = function(e) {
-      showNotification(paste("图表生成失败：", e$message), type = "error", duration = 5)
+      }, error = function(e) {
+        showNotification(paste("图表生成失败：", e$message), type = "error", duration = 5)
+      })
     })
   })
   
@@ -1253,7 +3763,11 @@ server <- function(input, output, session) {
   # 显示图表
   output$enrichment_plot <- renderPlot({
     req(values$current_plot)
-    values$current_plot
+    withProgress(message = "正在绘图中...", value = 0, {
+      incProgress(0.6, detail = "正在渲染图形")
+      print(values$current_plot)
+      incProgress(0.4, detail = "绘图完成")
+    })
   }, width = function() input$plot_width * 72, height = function() input$plot_height * 72)
   
   # 下载图表 - PDF
@@ -1266,8 +3780,11 @@ server <- function(input, output, session) {
     },
     content = function(file) {
       req(values$current_plot)
-      ggplot2::ggsave(file, plot = values$current_plot,
-             width = input$plot_width, height = input$plot_height, dpi = 600, device = grDevices::pdf)
+      withProgress(message = "正在导出PDF...", value = 0, {
+        incProgress(0.4, detail = "正在写入文件")
+        save_ggplot_file(file, values$current_plot, input$plot_width, input$plot_height, "pdf")
+        incProgress(0.6, detail = "导出完成")
+      })
     }
   )
   # 下载图表 - PNG
@@ -1280,8 +3797,11 @@ server <- function(input, output, session) {
     },
     content = function(file) {
       req(values$current_plot)
-      ggplot2::ggsave(file, plot = values$current_plot,
-             width = input$plot_width, height = input$plot_height, dpi = 600, device = "png")
+      withProgress(message = "正在导出PNG...", value = 0, {
+        incProgress(0.4, detail = "正在写入文件")
+        save_ggplot_file(file, values$current_plot, input$plot_width, input$plot_height, "png")
+        incProgress(0.6, detail = "导出完成")
+      })
     }
   )
   # 下载图表 - SVG
@@ -1294,8 +3814,11 @@ server <- function(input, output, session) {
     },
     content = function(file) {
       req(values$current_plot)
-      ggplot2::ggsave(file, plot = values$current_plot,
-             width = input$plot_width, height = input$plot_height, dpi = 600, device = grDevices::svg)
+      withProgress(message = "正在导出SVG...", value = 0, {
+        incProgress(0.4, detail = "正在写入文件")
+        save_ggplot_file(file, values$current_plot, input$plot_width, input$plot_height, "svg")
+        incProgress(0.6, detail = "导出完成")
+      })
     }
   )
 }
