@@ -14,15 +14,17 @@ R Shiny application for GO/KEGG enrichment analysis and publication-style visual
 
 ## Features
 
-- GO and KEGG enrichment analysis from uploaded or pasted gene IDs.
+- One-click GO and KEGG enrichment analysis from uploaded or pasted gene IDs, with independent success/failure handling.
 - Dataset configuration through a local `dataset.config` file.
 - Basic visualization: classic dot plot and bar plot.
 - Enhanced visualization: GO/KEGG category bar plots, enrichment circos plots, and differential enrichment bubble plots.
 - Optional up/down group mapping for grouped plots.
 - Combined threshold and Top N filtering.
+- Plant-oriented KEGG filtering is synchronized across result and visualization pages; Top N is refilled after filtering.
+- Current KEGG names take priority, with a versioned compatibility table for retired pathway IDs retained by older OrgDb packages.
 - Term/pathway label modes: ID, name, or ID + name.
 - Searchable term/pathway inclusion control for hiding unwanted results.
-- Multiple Nature-style palettes plus a reference-style palette.
+- Multiple Nature-style palettes plus Okabe–Ito, Lancet, JAMA, Morandi, and a reference-style palette.
 - PDF, PNG, and SVG export with progress feedback during rendering.
 
 ## Installation
@@ -40,7 +42,8 @@ cp dataset.config.example dataset.config
 install.packages(c(
   "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly",
   "ggplot2", "dplyr", "readr", "readxl", "stringr", "jsonlite",
-  "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork"
+  "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork", "systemfonts",
+  "sysfonts", "showtext"
 ))
 
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
@@ -73,7 +76,7 @@ The OrgDb package should provide gene-to-GO annotation. For KEGG enrichment, the
 
 1. Open **Data Import** and upload a gene ID file, or paste gene IDs directly.
 2. Select a configured annotation database.
-3. Run GO enrichment, KEGG enrichment, or both.
+3. Run GO and KEGG enrichment together with the combined analysis button.
 4. Review and download enrichment result tables.
 5. Open **Basic Visualization** for classic dot/bar plots, or **Enhanced Visualization** for advanced figures.
 6. Choose plot type, filtering rules, label style, palette, font, and output size.
@@ -82,7 +85,7 @@ The OrgDb package should provide gene-to-GO annotation. For KEGG enrichment, the
 
 ## Group File
 
-Grouped category bars, grouped circos plots, and difference bubble plots require a group file. Supported formats: `.csv`, `.tsv`, `.xls`, `.xlsx`.
+Grouped category bars, grouped circos plots, and difference bubble plots require Up/Down grouping. When a standard differential-expression table contains `Gene_ID` and `Regulation`, the app automatically excludes NS rows and uses the Up/Down values as a locked group mapping; the manual group upload is then hidden. Otherwise, upload a group file in `.csv`, `.tsv`, `.xls`, or `.xlsx` format.
 
 Required columns:
 
@@ -112,6 +115,7 @@ Accepted group aliases include `up/down`, `Up/Down`, and `UP/DOWN`. Gene IDs mus
 - Sectors are grouped by GO ontology or KEGG Class I, then sorted by Rich Factor within each group.
 - Outer labels follow the circle; lower-half labels are flipped for readability.
 - Count bars use the same log-scaled axis as the outer 1/10/100/1000 tick marks.
+- The enlarged center legend follows the reference layout; the combined right-side legends are vertically centered beside the circle.
 - For publication-style output, ID-only labels and Top N <= 20 are recommended.
 
 ### Difference Bubble Plot
@@ -132,6 +136,9 @@ Enhanced filtering options can be combined:
 - Manual inclusion/exclusion: uncheck terms or pathways that should not appear.
 - Label mode: ID, name, or ID + name.
 - Font family and base font size can be adjusted in the UI.
+- Basic axes and legends default to English and use regular-weight axis text.
+- Category-bar labels and preview containers adapt to the selected output dimensions.
+- Circos plots provide separate controls for outer labels, track counts, axis ticks, and legends.
 
 Filtering order:
 
@@ -144,6 +151,14 @@ If the filtered result has no more than N entries, all remaining entries are sho
 ## KEGG Classification
 
 Enhanced KEGG classification is based on KEGG BRITE `br08901`. The app loads BRITE data lazily through KEGG REST and caches it for the active Shiny session. Local pathway-name files are optional name supplements only; missing local name files should not prevent the app from starting.
+
+KEGG results default to a conservative plant-applicability filter. It excludes pathways assigned to BRITE Class I `Human Diseases` or `Drug Development`, plus pathway names that explicitly identify human, animal, fly, worm, mouse, rat, mammal, or vertebrate contexts. Plant-labelled and uncertain shared pathways are retained. The original enrichment table is never modified: raw and plant-filtered results have separate downloads, and the result, basic-plot, and enhanced-plot controls share one synchronized source state. If BRITE is unavailable and no cache exists, the app applies name-only rules and reports partial filtering.
+
+The enhanced pathway picker is the single source for plotted pathways. Unchecking an item immediately refills the current Top N from the next eligible pathway; circos and difference-bubble plots use those exact IDs, while the category bar aggregates the same selected pathways into Class II categories.
+
+KEGG pathway labels use normalized `KOxxxxx` IDs. In ID + name mode, labels are shown as `KO03010 [Ribosome]`; pathways without an available name fall back to the normalized ID only.
+
+Two font presets are available: **Times New Roman + SimSun** and **Arial + SimSun**. English and numeric text uses the selected Latin font, while any complete text segment containing Chinese uses SimSun; other detected CJK fonts are fallback choices only. Preview and PDF/PNG/SVG export share the same `showtext` rendering path.
 
 ## Changelog
 
@@ -171,15 +186,16 @@ Please add a license file before distributing this repository publicly.
 
 ## 功能特点
 
-- 支持从上传文件或粘贴列表中读取基因 ID，并进行 GO 和 KEGG 富集分析。
+- 支持直接上传差异分析CSV或粘贴基因ID，并通过一个按钮同时运行GO和KEGG富集分析。
+- 一键分析进度会持续到学术式分析简报完成；简报统计数据库、输入及差异基因比例、显著GO本体构成和KEGG过滤前后Class I构成，不把注释映射率作为分析质量指标。
 - 通过本地 `dataset.config` 配置物种数据库。
 - 基础绘图：经典点图和柱状图。
 - 增强绘图：GO/KEGG 分类柱状图、富集 circos 图和富集差异气泡图。
 - 支持上调/下调分组文件，用于分组绘图。
 - 支持阈值筛选和 Top N 筛选组合使用。
-- 支持 ID、名称、ID + 名称三种标签显示方式。
+- GO 分类图、Circos 和差异气泡图支持 ID、名称、ID + 名称三种标签显示方式；KEGG 分类柱状图按 Class II 汇总，因此仅显示 Class II 分类名称。
 - 支持在绘图前搜索并剔除不想展示的条目或通路。
-- 提供多套 Nature 风格配色和一套参考图风格配色。
+- 提供多套Nature风格、Okabe–Ito、Lancet、JAMA、莫兰迪和参考图风格配色。
 - 支持 PDF、PNG、SVG 导出，并在绘图和导出时显示进度。
 
 ## 安装与启动
@@ -197,7 +213,8 @@ cp dataset.config.example dataset.config
 install.packages(c(
   "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly",
   "ggplot2", "dplyr", "readr", "readxl", "stringr", "jsonlite",
-  "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork"
+  "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork", "systemfonts",
+  "sysfonts", "showtext"
 ))
 
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
@@ -239,7 +256,7 @@ OrgDb 包需要提供基因到 GO 的注释。KEGG 富集会优先使用自定�
 
 ## 分组文件
 
-分组分类柱状图、分组 circos 图和富集差异气泡图需要上传分组文件。支持 `.csv`、`.tsv`、`.xls`、`.xlsx`。
+分组分类柱状图、分组 circos 图和富集差异气泡图需要上调/下调分组。标准差异分析表包含 `Gene_ID` 和 `Regulation` 时，App 会自动排除 NS，并将 Up/Down 作为锁定的分组映射；此时隐藏手动上传控件且不允许覆盖。其他输入仍可上传 `.csv`、`.tsv`、`.xls`、`.xlsx` 分组文件。
 
 必需字段：
 
@@ -259,6 +276,7 @@ Gene004,down
 
 - GO 使用 level-2 GO term 分类，并以 BP/MF/CC 作为上层分区。
 - KEGG 使用 KEGG BRITE `br08901`；Class II 作为绘图分类，Class I 作为上层分区。
+- KEGG 分类柱状图的每根柱汇总当前所选通路所属的一个 Class II 分类，不对应单一 KO ID，因此该图只提供 Class II 分类名称标签。
 - 不分组模式不需要分组文件。
 - 肩并肩式和堆叠式需要分组文件。
 
@@ -268,6 +286,8 @@ Gene004,down
 - 支持不分组和区分上调/下调两种形式。
 - 扇区先按 GO ontology 或 KEGG Class I 分组，再在组内按 Rich Factor 降序排序。
 - 外圈标签沿圆周排版，下半圈文字会自动反向以保证可读。
+- 圆图区保持等比例；中心图例按完整边界居中，外侧图例使用独立区域并与圆图保留 10 mm 物理间距。
+- 中心图例采用更大的色块和行距；右侧分类及显著性图例作为一个整体与圆图垂直居中。
 - 数量色块与外围 1/10/100/1000 标尺使用同一套对数坐标。
 - 如需更接近论文版式，建议使用“只显示 ID”并将 Top N 控制在 20 以内。
 
@@ -287,8 +307,13 @@ Gene004,down
 - 阈值筛选：`pvalue`、`p.adjust` 或 `qvalue`。
 - Top N 筛选：按显著性或基因数量排序。
 - 手动保留/剔除：取消勾选不想显示的 GO term 或 KEGG pathway。
-- 标签模式：只显示 ID、只显示名称、ID + 名称。
+- 标签模式：GO 分类图、Circos 和差异气泡图可选 ID、名称或 ID + 名称；KEGG 分类柱状图固定为 Class II 分类名称。
 - 可在界面中调整字体和基础字号。
+- 基础图坐标轴和图例默认使用英文，坐标刻度与条目标签使用普通字重。
+- 分类柱状图标签和预览容器会随所选图片宽高重新排版。
+- Circos 可分别调整外圈条目、轨道数字、坐标刻度和图例字号。
+- 基础版和增强版在筛选后条目不足指定Top N时会提示实际绘图数量；KEGG分类柱状图会区分参与汇总的通路数与最终Class II柱数。
+- Circos计数轴会自动调整每个扇区首尾标签位置，减少相邻扇区`1000`与`1`的重叠，同时保持计数映射不变。
 
 筛选顺序：
 
@@ -301,6 +326,14 @@ Gene004,down
 ## KEGG 分类
 
 增强版 KEGG 分类基于 KEGG BRITE `br08901`。App 会在首次需要时通过 KEGG REST 加载 BRITE 数据，并缓存到当前 Shiny 会话。本地 pathway 名称文件只作为名称补充；缺失时不应阻止 App 启动。
+
+KEGG 结果默认启用保守的植物适用性过滤：排除 BRITE Class I 为 `Human Diseases` 或 `Drug Development` 的通路，以及名称明确标注 human、animal、fly、worm、mouse、rat、mammal、vertebrate 等非植物语境的通路；明确标注 plant 和无法确定的共享通路予以保留。原始富集表始终保持不变，原始结果和植物适用结果分别下载；结果页、基础版和增强版共用并同步同一数据源状态。BRITE 联网及缓存均不可用时，仅执行名称规则并提示“部分过滤”。
+
+增强版“显示条目/通路”选择器是绘图的唯一通路来源。取消条目后会立即从下一候选补足 Top N；circos 和差异气泡图逐条使用当前 ID，分类柱状图则将同一批已选通路汇总到 Class II。
+
+KEGG 通路标签统一使用 `KOxxxxx` ID。ID+名称模式显示为 `KO03010 [Ribosome]`；无法获得名称时仅显示规范化 ID，不重复拼接数字。
+
+提供“Times New Roman + 宋体”和“Arial + 宋体”两套字体方案：纯英文和数字使用所选英文字体；标题、标签或图例文字只要包含中文，整段优先使用宋体，宋体不可用时才回退到其他已检测中文字体。预览及 PNG/PDF/SVG 下载共用同一套 `showtext` 渲染入口。
 
 ## 更新日志
 
