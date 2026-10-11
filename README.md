@@ -24,8 +24,10 @@ R Shiny application for GO/KEGG enrichment analysis and publication-style visual
 - Current KEGG names take priority, with a versioned compatibility table for retired pathway IDs retained by older OrgDb packages.
 - Term/pathway label modes: ID, name, or ID + name.
 - Searchable term/pathway inclusion control for hiding unwanted results.
-- Multiple Nature-style palettes plus Okabe–Ito, Lancet, JAMA, Morandi, and a reference-style palette.
+- Multiple Nature-style palettes plus three low-saturation palettes, Okabe–Ito, Lancet, JAMA, Morandi, and a reference-style palette.
 - PDF, PNG, and SVG export with progress feedback during rendering.
+- Modern Fluent UI shell with responsive navigation and collapsible visualization settings.
+- Full-size plot previews with two-dimensional scrolling and mouse/touch drag panning.
 
 ## Installation
 
@@ -40,7 +42,7 @@ cp dataset.config.example dataset.config
 
 ```r
 install.packages(c(
-  "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly",
+  "shiny", "shiny.fluent", "shinyWidgets", "DT", "plotly",
   "ggplot2", "dplyr", "readr", "readxl", "stringr", "jsonlite",
   "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork", "systemfonts",
   "sysfonts", "showtext"
@@ -195,8 +197,10 @@ Please add a license file before distributing this repository publicly.
 - 支持阈值筛选和 Top N 筛选组合使用。
 - GO 分类图、Circos 和差异气泡图支持 ID、名称、ID + 名称三种标签显示方式；KEGG 分类柱状图按 Class II 汇总，因此仅显示 Class II 分类名称。
 - 支持在绘图前搜索并剔除不想展示的条目或通路。
-- 提供多套Nature风格、Okabe–Ito、Lancet、JAMA、莫兰迪和参考图风格配色。
+- 提供多套Nature风格、3套低饱和度配色、Okabe–Ito、Lancet、JAMA、莫兰迪和参考图风格配色。
 - 支持 PDF、PNG、SVG 导出，并在绘图和导出时显示进度。
+- 使用 Fluent UI 现代化界面，支持响应式导航和可收起的可视化参数区。
+- 大尺寸图片预览支持水平、垂直滚动以及鼠标或触控拖动。
 
 ## 安装与启动
 
@@ -211,7 +215,7 @@ cp dataset.config.example dataset.config
 
 ```r
 install.packages(c(
-  "shiny", "shinydashboard", "shinyWidgets", "DT", "plotly",
+  "shiny", "shiny.fluent", "shinyWidgets", "DT", "plotly",
   "ggplot2", "dplyr", "readr", "readxl", "stringr", "jsonlite",
   "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork", "systemfonts",
   "sysfonts", "showtext"

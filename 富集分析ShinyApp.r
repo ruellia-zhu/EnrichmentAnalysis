@@ -1,12 +1,12 @@
 # 富集分析自助分析平台
-# version 1.4.3
-# last update: 2026/9/3
+# version 1.5.0
+# last update: 2026/9/4
 # Author: Yuntao Zhu
 # 作者：朱云涛
 # 物种包设置文件：~/Rscripts/EnrichmentAnalysis/dataset.config
 
 library(shiny)
-library(shinydashboard)
+library(shiny.fluent)
 library(shinyWidgets)
 library(DT)
 library(plotly)
@@ -369,7 +369,7 @@ enhanced_palette_registry <- function() {
     ),
     nature_teal = list(
       label = "Nature冷调蓝绿",
-      group = c("Up-regulated" = "#A74747", "Down-regulated" = "#155C7A"),
+      group = c("Up-regulated" = "#76A761", "Down-regulated" = "#6C6295"),
       category = c("#155C7A", "#288C88", "#76A761", "#B3A14B", "#6C6295", "#B96B5F", "#4D7EA8", "#6F7476"),
       category_named = c(BP = "#155C7A", CC = "#288C88", MF = "#76A761"),
       significance = c("#F5E6DC", "#EFC9B2", "#E9A286", "#D5745E", "#B94B48", "#963142", "#6F2036"),
@@ -384,7 +384,7 @@ enhanced_palette_registry <- function() {
     ),
     nature_pastel = list(
       label = "Nature柔和粉蓝",
-      group = c("Up-regulated" = "#9C5665", "Down-regulated" = "#4A5E91"),
+      group = c("Up-regulated" = "#D4A85B", "Down-regulated" = "#6FA0B3"),
       category = c("#4A5E91", "#6FA0B3", "#96C38D", "#D4A85B", "#A678A4", "#C9827B", "#8B9BC3", "#828282"),
       category_named = c(BP = "#4A5E91", CC = "#6FA0B3", MF = "#96C38D"),
       significance = c("#F7E9E4", "#EFCFC8", "#E2ACA5", "#C98280", "#AE5B65", "#8D3C52", "#682B43"),
@@ -399,7 +399,7 @@ enhanced_palette_registry <- function() {
     ),
     nature_contrast = list(
       label = "Nature高对比出版",
-      group = c("Up-regulated" = "#943C3C", "Down-regulated" = "#123E68"),
+      group = c("Up-regulated" = "#8A629D", "Down-regulated" = "#B7832E"),
       category = c("#123E68", "#3E8A93", "#6E9441", "#8A629D", "#B7832E", "#A65064", "#3F6EA3", "#5E5E5E"),
       category_named = c(BP = "#123E68", CC = "#3E8A93", MF = "#6E9441"),
       significance = c("#F8E0D2", "#EEB797", "#E18A68", "#C95E4C", "#AD363C", "#881F34", "#62162A"),
@@ -411,6 +411,48 @@ enhanced_palette_registry <- function() {
       grid = "#CDCDCD",
       threshold = "#B7832E",
       table_header = "#D5DADF"
+    ),
+    low_saturation_1 = list(
+      label = "低饱和度配色1",
+      group = c("Up-regulated" = "#4F587D", "Down-regulated" = "#FFB07A"),
+      category = c(
+        "#4F587D", "#C68DC0", "#C2E0EE", "#A89CC9", "#D8C6EA",
+        "#4A6FD3", "#6EA8E6", "#FFE5A3", "#FFB07A", "#FF7F7A",
+        "#B7D8F7", "#A7E1F7", "#FFE0EC", "#FF9BC5"
+      ),
+      category_named = c(BP = "#4F587D", CC = "#6EA8E6", MF = "#FFB07A"),
+      significance = grDevices::colorRampPalette(c("#FFE5A3", "#FFB07A", "#4F587D"))(7),
+      selected = "#C68DC0", total = "#A89CC9", rich = "#D8C6EA",
+      rich_bg = "#F7F3FA", track_bg = "#EEF3F8", grid = "#D8D7E3",
+      threshold = "#FF7F7A", table_header = "#E2E5F0"
+    ),
+    low_saturation_2 = list(
+      label = "低饱和度配色2",
+      group = c("Up-regulated" = "#4D90FE", "Down-regulated" = "#FFB6D5"),
+      category = c(
+        "#FFD6E7", "#FFB6D5", "#F7A1C4", "#E6F3FF", "#CDEBFA",
+        "#B3E5FC", "#9EDBF5", "#81D4FA", "#90CAF9", "#B0BEC5",
+        "#A7C7E7", "#7FB3F0", "#4D90FE", "#E8F0FB", "#FCE4EC"
+      ),
+      category_named = c(BP = "#4D90FE", CC = "#81D4FA", MF = "#F7A1C4"),
+      significance = grDevices::colorRampPalette(c("#E8F0FB", "#A7C7E7", "#4D90FE"))(7),
+      selected = "#F7A1C4", total = "#B0BEC5", rich = "#CDEBFA",
+      rich_bg = "#F5F9FD", track_bg = "#EEF5FA", grid = "#D6E2ED",
+      threshold = "#FFB6D5", table_header = "#E1EDF7"
+    ),
+    low_saturation_3 = list(
+      label = "低饱和度配色3",
+      group = c("Up-regulated" = "#90A4AE", "Down-regulated" = "#F8BBD0"),
+      category = c(
+        "#D9F0FA", "#EDE7F6", "#C7D6E6", "#8FB7E3", "#FFD1E1",
+        "#BDBDBD", "#D0D0D0", "#E5E5E5", "#F8BBD0", "#90A4AE",
+        "#B3E5FC"
+      ),
+      category_named = c(BP = "#8FB7E3", CC = "#90A4AE", MF = "#F8BBD0"),
+      significance = grDevices::colorRampPalette(c("#EDE7F6", "#F8BBD0", "#90A4AE"))(7),
+      selected = "#8FB7E3", total = "#BDBDBD", rich = "#D0D0D0",
+      rich_bg = "#F7F7F8", track_bg = "#F0F2F4", grid = "#D8DCE0",
+      threshold = "#F8BBD0", table_header = "#E3E9EF"
     ),
     gidio = list(
       label = "基迪奥风格",
@@ -429,7 +471,7 @@ enhanced_palette_registry <- function() {
     ),
     okabe_ito = list(
       label = "Okabe–Ito色盲友好型",
-      group = c("Up-regulated" = "#D55E00", "Down-regulated" = "#0072B2"),
+      group = c("Up-regulated" = "#E69F00", "Down-regulated" = "#56B4E9"),
       category = c("#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#000000"),
       category_named = c(BP = "#0072B2", CC = "#009E73", MF = "#E69F00"),
       significance = grDevices::colorRampPalette(c("#FDEBDD", "#D55E00", "#7F2500"))(7),
@@ -439,7 +481,7 @@ enhanced_palette_registry <- function() {
     ),
     lancet = list(
       label = "Lancet风格",
-      group = c("Up-regulated" = "#ED0000", "Down-regulated" = "#00468B"),
+      group = c("Up-regulated" = "#42B540", "Down-regulated" = "#925E9F"),
       category = c("#00468B", "#ED0000", "#42B540", "#0099B4", "#925E9F", "#FDAF91", "#AD002A", "#ADB6B6", "#1B1919"),
       category_named = c(BP = "#00468B", CC = "#42B540", MF = "#ED0000"),
       significance = grDevices::colorRampPalette(c("#FDE8E8", "#ED0000", "#7A0015"))(7),
@@ -449,7 +491,7 @@ enhanced_palette_registry <- function() {
     ),
     jama = list(
       label = "JAMA风格",
-      group = c("Up-regulated" = "#B24745", "Down-regulated" = "#00A1D5"),
+      group = c("Up-regulated" = "#374E55", "Down-regulated" = "#DF8F44"),
       category = c("#374E55", "#DF8F44", "#00A1D5", "#B24745", "#79AF97", "#6A6599", "#80796B"),
       category_named = c(BP = "#374E55", CC = "#79AF97", MF = "#00A1D5"),
       significance = grDevices::colorRampPalette(c("#F7E9E4", "#B24745", "#612426"))(7),
@@ -459,7 +501,7 @@ enhanced_palette_registry <- function() {
     ),
     morandi = list(
       label = "莫兰迪风格",
-      group = c("Up-regulated" = "#F94144", "Down-regulated" = "#577590"),
+      group = c("Up-regulated" = "#9C89B8", "Down-regulated" = "#43AA8B"),
       category = c("#577590", "#43AA8B", "#90BE6D", "#F9C74F", "#F9844A", "#F94144", "#9C89B8"),
       category_named = c(BP = "#577590", CC = "#90BE6D", MF = "#43AA8B"),
       significance = grDevices::colorRampPalette(c("#FCE8E4", "#F94144", "#8A2935"))(7),
@@ -2830,41 +2872,175 @@ default_species <- dataset_meta$package_name[[1]]
 pathway2name <- load_pathway2name("~/Rscripts/enrichment/pathway2name.csv")
 legacy_pathway_names <- load_legacy_kegg_names("kegg_legacy_pathway_names.csv")
 
-ui <- dashboardPage(
-  dashboardHeader(title = "富集分析平台"),
-  
-  dashboardSidebar(
-    sidebarMenu(
-      menuItem("数据导入", tabName = "data_import", icon = icon("upload")),
-      menuItem("富集分析", tabName = "enrichment", icon = icon("chart-line")),
-      menuItem("GO结果", tabName = "go_results", icon = icon("table")),
-      menuItem("KEGG结果", tabName = "kegg_results", icon = icon("table")),
-      menuItem("结果可视化（基础版）", tabName = "visualization", icon = icon("chart-bar")),
-      menuItem("结果可视化（增强版）", tabName = "visualization_enhanced", icon = icon("project-diagram")),
-      menuItem("更新日志", tabName = "changelog", icon = icon("history"))
+fluent_card <- function(..., title = NULL, status = NULL, solidHeader = FALSE, width = 12) {
+  is_settings <- !is.null(title) && grepl("参数设置$", title)
+  is_preview <- !is.null(title) && grepl("可视化结果$", title)
+  card_class <- paste(
+    "fluent-card",
+    paste0("fluent-span-", width),
+    if (is_settings) "settings-card" else "",
+    if (is_preview) "preview-card" else ""
+  )
+  header_actions <- NULL
+  if (is_settings) {
+    header_actions <- IconButton(
+      iconProps = list(iconName = "ChevronLeft"),
+      title = "收起参数",
+      ariaLabel = "收起参数",
+      onClick = shiny.fluent::JS("function(e){e.currentTarget.closest('.row').classList.add('settings-collapsed');}")
     )
-  ),
-  
-  dashboardBody(
-    tags$head(
-      tags$style(HTML("
-        .content-wrapper, .right-side {
-          background-color: #f4f4f4;
-        }
-        .box {
-          border-top-color: #3c8dbc;
-        }
-        .btn-download {
-          margin-top: 10px;
-        }
-      "))
+  } else if (is_preview) {
+    header_actions <- tagList(
+      DefaultButton(
+        text = "参数设置",
+        iconProps = list(iconName = "Settings"),
+        onClick = shiny.fluent::JS("function(e){e.currentTarget.closest('.row').classList.remove('settings-collapsed');}")
+      ),
+      PrimaryButton(
+        text = "生成图表",
+        iconProps = list(iconName = "Play"),
+        onClick = shiny.fluent::JS(paste0(
+          "function(e){var r=e.currentTarget.closest('.row');",
+          "var b=r.querySelector('#generate_plot, #generate_enhanced_plot');if(b){b.click();}}"
+        ))
+      )
+    )
+  }
+  div(
+    class = card_class,
+    div(
+      class = "fluent-card-header",
+      Text(variant = "large", title %||% ""),
+      Stack(
+        horizontal = TRUE,
+        verticalAlign = "center",
+        tokens = list(childrenGap = 8),
+        className = "fluent-card-actions",
+        header_actions
+      )
     ),
-    
-    tabItems(
+    div(class = "fluent-card-body", ...)
+  )
+}
+
+fluent_nav <- Nav(
+  groups = list(list(links = list(
+    list(name = "数据导入", key = "data_import", url = "#data_import", icon = "CloudUpload"),
+    list(name = "富集分析", key = "enrichment", url = "#enrichment", icon = "Processing"),
+    list(name = "GO结果", key = "go_results", url = "#go_results", icon = "Table"),
+    list(name = "KEGG结果", key = "kegg_results", url = "#kegg_results", icon = "Table"),
+    list(name = "基础可视化", key = "visualization", url = "#visualization", icon = "BarChart4"),
+    list(name = "增强可视化", key = "visualization_enhanced", url = "#visualization_enhanced", icon = "DonutChart"),
+    list(name = "更新日志", key = "changelog", url = "#changelog", icon = "History")
+  ))),
+  initialSelectedKey = "data_import",
+  onLinkClick = shiny.fluent::JS(
+    "function(e,item){e.preventDefault();",
+    "Shiny.setInputValue('fluent_nav',item.key,{priority:'event'});",
+    "var t=document.getElementById('fluent-page-title');if(t){t.textContent=item.name;}",
+    "var s=document.getElementById('fluent-app-shell');if(window.innerWidth<=1300&&s){s.classList.remove('nav-open');}}"
+  ),
+  styles = list(root = list(height = "100%", overflowY = "auto", boxSizing = "border-box"))
+)
+
+fluent_theme <- list(
+  palette = list(
+    themePrimary = "#0078D4",
+    themeDark = "#005A9E",
+    neutralLighterAlt = "#FAF9F8",
+    neutralLight = "#EDEBE9",
+    neutralPrimary = "#242424",
+    white = "#FFFFFF"
+  )
+)
+
+ui <- bootstrapPage(
+  tags$head(
+    tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
+    tags$title("富集分析平台 v1.5.0"),
+    tags$link(rel = "icon", href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230078d4'/><path d='M9 17h14M16 10v14' stroke='white' stroke-width='3'/></svg>"),
+    tags$style(HTML("
+      :root { --nav-width: 232px; --header-height: 56px; --page-gap: 18px; }
+      html, body { width: 100%; min-height: 100%; margin: 0; background: #f5f7fa; color: #242424; }
+      body { overflow-x: hidden; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+      #fluent-app-shell { min-height: 100vh; display: grid; grid-template-columns: var(--nav-width) minmax(0, 1fr); grid-template-rows: var(--header-height) minmax(0, 1fr); }
+      .fluent-app-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 18px; background: #fff; border-bottom: 1px solid #e1dfdd; box-shadow: 0 1px 3px rgba(0,0,0,.06); z-index: 30; }
+      .fluent-brand { min-width: calc(var(--nav-width) - 56px); font-weight: 700; color: #005a9e; letter-spacing: .02em; }
+      .fluent-page-title { font-size: 18px; font-weight: 600; }
+      .fluent-version { margin-left: auto; color: #605e5c; font-size: 13px; }
+      .fluent-nav-toggle { border: 0; background: transparent; width: 36px; height: 36px; border-radius: 4px; color: #323130; font-size: 18px; }
+      .fluent-nav-toggle:hover { background: #edebe9; }
+      .fluent-sidebar { grid-column: 1; grid-row: 2; background: #fff; border-right: 1px solid #e1dfdd; min-height: 0; overflow: hidden; transition: width .18s ease, transform .18s ease; z-index: 25; }
+      .fluent-main { grid-column: 2; grid-row: 2; min-width: 0; padding: var(--page-gap); overflow: auto; }
+      #fluent-app-shell.nav-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+      #fluent-app-shell.nav-collapsed .fluent-sidebar { width: 0; border-right: 0; }
+      #fluent-app-shell.nav-collapsed .fluent-brand { min-width: 0; }
+      .fluent-main > .tabbable > .nav { display: none !important; }
+      .fluent-main > .tabbable > .tab-content { padding: 0; }
+      .fluent-card { box-sizing: border-box; float: left; margin: 0 0 18px; padding: 0 9px; }
+      .fluent-span-12 { width: 100%; } .fluent-span-8 { width: 66.6667%; } .fluent-span-4 { width: 33.3333%; }
+      .fluent-card-header { min-height: 50px; display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 0 18px; background: #fff; border: 1px solid #edebe9; border-bottom: 0; border-radius: 8px 8px 0 0; }
+      .fluent-card-actions { display: flex; align-items: center; gap: 8px; }
+      .fluent-card-body { min-height: 40px; padding: 18px; background: #fff; border: 1px solid #edebe9; border-radius: 0 0 8px 8px; box-shadow: 0 2px 7px rgba(0,0,0,.05); }
+      .fluent-card-body h4, .fluent-card-body h5 { color: #323130; font-weight: 600; }
+      .fluent-card-body .form-control { border-color: #8a8886; border-radius: 3px; box-shadow: none; }
+      .fluent-card-body .form-control:focus { border-color: #0078d4; box-shadow: 0 0 0 1px #0078d4; }
+      .btn-primary, .btn-info { background: #0078d4; border-color: #0078d4; }
+      .btn-success { background: #107c10; border-color: #107c10; }
+      .btn-download { margin-top: 10px; }
+      .settings-card, .preview-card { transition: width .18s ease, opacity .18s ease; }
+      .settings-collapsed > .settings-card { display: none; }
+      .settings-collapsed > .preview-card { width: 100%; }
+      .plot-pan-viewport { width: 100%; height: min(68vh, 760px); min-height: 390px; overflow: auto; overscroll-behavior: contain; cursor: grab; background-color: #f3f2f1; background-image: linear-gradient(45deg,#e9e8e7 25%,transparent 25%),linear-gradient(-45deg,#e9e8e7 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e9e8e7 75%),linear-gradient(-45deg,transparent 75%,#e9e8e7 75%); background-size: 20px 20px; background-position: 0 0,0 10px,10px -10px,-10px 0; border: 1px solid #d2d0ce; border-radius: 4px; touch-action: none; }
+      .plot-pan-viewport.is-panning { cursor: grabbing; user-select: none; }
+      .plot-pan-stage { display: grid; place-items: center; width: max-content; height: max-content; min-width: 100%; min-height: 100%; padding: 20px; box-sizing: border-box; }
+      .plot-fixed-canvas { flex: 0 0 auto; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+      .plot-fixed-canvas .shiny-plot-output, .plot-fixed-canvas img { display: block; width: 100% !important; height: 100% !important; }
+      footer.fluent-footer { clear: both; color: #605e5c; text-align: center; padding: 18px 12px 6px; font-size: 13px; }
+      @media (max-width: 1100px) { .fluent-span-4, .fluent-span-8 { width: 100%; } .settings-card { position: fixed; inset: var(--header-height) 0 0 auto; width: min(420px, 92vw); z-index: 40; overflow-y: auto; background: #f5f7fa; padding: 14px; box-shadow: -8px 0 24px rgba(0,0,0,.16); } .settings-collapsed > .settings-card { display: none; } }
+      @media (max-width: 1300px) { :root { --nav-width: 232px; --page-gap: 12px; } #fluent-app-shell { grid-template-columns: 1fr; } .fluent-sidebar { position: fixed; top: var(--header-height); bottom: 0; left: 0; width: var(--nav-width); transform: translateX(-100%); box-shadow: 8px 0 24px rgba(0,0,0,.16); } #fluent-app-shell.nav-open .fluent-sidebar { transform: translateX(0); } .fluent-main { grid-column: 1; } .fluent-brand { min-width: 0; } .fluent-version { display: none; } }
+    ")),
+    tags$script(HTML("
+      (function(){
+        var active=null;
+        function beginPan(e){
+          var v=e.target.closest('.plot-pan-viewport'); if(!v || e.button!==0) return;
+          active={v:v,x:e.clientX,y:e.clientY,left:v.scrollLeft,top:v.scrollTop};
+          v.classList.add('is-panning');
+          if(e.pointerId!==undefined && v.setPointerCapture){try{v.setPointerCapture(e.pointerId);}catch(ignore){}}
+          e.preventDefault();
+        }
+        function movePan(e){
+          if(!active) return; active.v.scrollLeft=active.left-(e.clientX-active.x); active.v.scrollTop=active.top-(e.clientY-active.y);
+          e.preventDefault();
+        }
+        function stopPan(){if(active){active.v.classList.remove('is-panning');active=null;}}
+        document.addEventListener('pointerdown',beginPan); document.addEventListener('pointermove',movePan);
+        document.addEventListener('pointerup',stopPan); document.addEventListener('pointercancel',stopPan);
+        document.addEventListener('mousedown',function(e){if(!active)beginPan(e);}); document.addEventListener('mousemove',movePan); document.addEventListener('mouseup',stopPan);
+        document.addEventListener('wheel',function(e){var v=e.target.closest('.plot-pan-viewport');if(v&&e.shiftKey){v.scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
+        document.addEventListener('shiny:value',function(e){if(e.name==='basic_plot_ui'||e.name==='enhanced_plot_ui'){setTimeout(function(){document.querySelectorAll('.plot-pan-viewport').forEach(function(v){v.scrollLeft=0;v.scrollTop=0;});},60);}});
+      })();
+    "))
+  ),
+  div(
+      id = "fluent-app-shell",
+      class = "fluent-app-shell",
+      div(
+        class = "fluent-app-header",
+        tags$button(type = "button", class = "fluent-nav-toggle", title = "展开或收起导航", onclick = "var s=document.getElementById('fluent-app-shell');if(window.innerWidth<=1300){s.classList.toggle('nav-open');}else{s.classList.toggle('nav-collapsed');}", "☰"),
+        div(class = "fluent-brand", "GO/KEGG 富集分析平台"),
+        div(id = "fluent-page-title", class = "fluent-page-title", "数据导入"),
+        div(class = "fluent-version", "v1.5.0")
+      ),
+      tags$aside(class = "fluent-sidebar", fluent_nav),
+      tags$main(
+        class = "fluent-main",
+        tabsetPanel(id = "main_tabs", type = "hidden", selected = "data_import",
       # 数据导入页面
-      tabItem(tabName = "data_import",
+      tabPanel(title = "数据导入", value = "data_import",
         fluidRow(
-          box(
+          fluent_card(
             title = "基因ID输入", status = "primary", solidHeader = TRUE, width = 12,
             h4("输入方式选择"),
             radioButtons("input_method", "选择输入方式：",
@@ -2918,9 +3094,9 @@ ui <- dashboardPage(
       ),
       
       # 富集分析页面
-      tabItem(tabName = "enrichment",
+      tabPanel(title = "富集分析", value = "enrichment",
         fluidRow(
-          box(
+          fluent_card(
             title = "运行富集分析", status = "primary", solidHeader = TRUE, width = 12,
             
             conditionalPanel(
@@ -2959,9 +3135,9 @@ ui <- dashboardPage(
       ),
       
       # GO结果页面
-      tabItem(tabName = "go_results",
+      tabPanel(title = "GO结果", value = "go_results",
         fluidRow(
-          box(
+          fluent_card(
             title = "GO富集分析结果", status = "primary", solidHeader = TRUE, width = 12,
             
             conditionalPanel(
@@ -3009,9 +3185,9 @@ ui <- dashboardPage(
       ),
       
       # KEGG结果页面
-      tabItem(tabName = "kegg_results",
+      tabPanel(title = "KEGG结果", value = "kegg_results",
         fluidRow(
-          box(
+          fluent_card(
             title = "KEGG富集分析结果", status = "primary", solidHeader = TRUE, width = 12,
             
             conditionalPanel(
@@ -3078,13 +3254,26 @@ ui <- dashboardPage(
       ),
       
       # 更新日志页面
-      tabItem(tabName = "changelog",
+      tabPanel(title = "更新日志", value = "changelog",
         fluidRow(
-          box(
+          fluent_card(
             title = "版本更新日志", status = "primary", solidHeader = TRUE, width = 12,
             
             div(
               style = "padding: 20px;",
+
+              h3("v1.5.0", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
+              h5("更新日期：2026年9月4日", style = "color: #666; margin-bottom: 15px;"),
+              tags$ul(
+                style = "font-size: 15px; line-height: 1.8;",
+                tags$li("使用shiny.fluent重建应用外壳，统一导航、卡片、操作按钮和状态反馈"),
+                tags$li("界面以16:9为默认设计基准，并支持窄屏响应式导航和参数面板"),
+                tags$li("基础版和增强版参数区支持收起，结果预览可获得更大工作空间"),
+                tags$li("图片预览按用户设置尺寸显示，大图支持上下左右滚动、鼠标和触控拖动"),
+                tags$li("增强版新增低饱和度配色1/2/3，并为不同方案配置差异化的上调/下调颜色；基迪奥风格保持不变"),
+                tags$li("保持v1.4.3的分析逻辑、结果统计、输入输出ID和下载格式不变")
+              ),
+              br(),
 
               h3("v1.4.3", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
               h5("更新日期：2026年9月3日", style = "color: #666; margin-bottom: 15px;"),
@@ -3221,9 +3410,9 @@ ui <- dashboardPage(
       ),
       
       # 结果可视化（基础版）页面
-      tabItem(tabName = "visualization",
+      tabPanel(title = "基础可视化", value = "visualization",
         fluidRow(
-          box(
+          fluent_card(
             title = "基础版可视化参数设置", status = "primary", solidHeader = TRUE, width = 4,
             
             conditionalPanel(
@@ -3343,7 +3532,7 @@ ui <- dashboardPage(
             )
           ),
           
-          box(
+          fluent_card(
             title = "基础版可视化结果", status = "primary", solidHeader = TRUE, width = 8,
             
             conditionalPanel(
@@ -3370,9 +3559,9 @@ ui <- dashboardPage(
       ),
 
       # 结果可视化（增强版）页面
-      tabItem(tabName = "visualization_enhanced",
+      tabPanel(title = "增强可视化", value = "visualization_enhanced",
         fluidRow(
-          box(
+          fluent_card(
             title = "增强版可视化参数设置", status = "primary", solidHeader = TRUE, width = 4,
 
             conditionalPanel(
@@ -3590,7 +3779,7 @@ ui <- dashboardPage(
             )
           ),
 
-          box(
+          fluent_card(
             title = "增强版可视化结果", status = "primary", solidHeader = TRUE, width = 8,
 
             conditionalPanel(
@@ -3619,26 +3808,25 @@ ui <- dashboardPage(
     
     # 页脚信息
     tags$footer(
-      style = "
-        background-color: #2c3e50; 
-        color: white; 
-        text-align: center; 
-        padding: 20px; 
-        margin-top: 30px;
-        border-top: 3px solid #3498db;
-      ",
+      class = "fluent-footer",
       div(
         style = "max-width: 1200px; margin: 0 auto;",
-        h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #ecf0f1;"),
-        p("版本：1.4.3  | 日期：2026/9/3"),
+        h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #323130;"),
+        p("版本：1.5.0  | 日期：2026/9/4"),
         p("作者：朱云涛 | 北京林业大学园林学院")
       )
     )
   )
+    )
 )
 
 server <- function(input, output, session) {
   options(shiny.maxRequestSize = 100*1024^2)
+
+  observeEvent(input$fluent_nav, {
+    req(input$fluent_nav)
+    updateTabsetPanel(session, "main_tabs", selected = input$fluent_nav)
+  }, ignoreInit = TRUE)
 
   values <- reactiveValues(
     gene_ids = NULL,
@@ -3797,14 +3985,11 @@ server <- function(input, output, session) {
     available_keytypes[[1]]
   }
 
-  annotation_cache <- reactiveValues(ids = list(), keytype = list())
+  annotation_cache <- new.env(parent = emptyenv())
 
   get_annotation_info <- function(db) {
-    if (!is.null(annotation_cache$ids[[db]]) && !is.null(annotation_cache$keytype[[db]])) {
-      return(list(
-        ids = annotation_cache$ids[[db]],
-        keytype = annotation_cache$keytype[[db]]
-      ))
+    if (exists(db, envir = annotation_cache, inherits = FALSE)) {
+      return(get(db, envir = annotation_cache, inherits = FALSE))
     }
 
     orgdb <- get_orgdb(db)
@@ -3812,10 +3997,9 @@ server <- function(input, output, session) {
     all_ids <- AnnotationDbi::keys(orgdb, keytype = selected_keytype)
     all_ids <- unique(all_ids[!is.na(all_ids) & all_ids != ""])
 
-    annotation_cache$ids[[db]] <- all_ids
-    annotation_cache$keytype[[db]] <- selected_keytype
-
-    list(ids = all_ids, keytype = selected_keytype)
+    info <- list(ids = all_ids, keytype = selected_keytype)
+    assign(db, info, envir = annotation_cache)
+    info
   }
 
   output$species_id_hint <- renderText({
@@ -3840,6 +4024,7 @@ server <- function(input, output, session) {
 
     hint
   })
+  outputOptions(output, "species_id_hint", suspendWhenHidden = FALSE)
   
   # 数据导入
   observeEvent(input$confirm_input, {
@@ -5007,12 +5192,19 @@ server <- function(input, output, session) {
   output$enhanced_plot_ui <- renderUI({
     width <- max(1, safe_numeric(input$enhanced_plot_width %||% 13))
     height <- max(1, safe_numeric(input$enhanced_plot_height %||% 10))
+    width_px <- round(width * 96)
+    height_px <- round(height * 96)
     div(
-      style = paste0(
-        "width:100%; aspect-ratio:", width, "/", height,
-        "; min-height:360px; max-height:1200px;"
+      class = "plot-pan-viewport",
+      title = "可使用鼠标或触控拖动浏览大图",
+      div(
+        class = "plot-pan-stage",
+        div(
+          class = "plot-fixed-canvas",
+          style = paste0("width:", width_px, "px;height:", height_px, "px;"),
+          plotOutput("enhanced_enrichment_plot", width = paste0(width_px, "px"), height = paste0(height_px, "px"))
+        )
       ),
-      plotOutput("enhanced_enrichment_plot", width = "100%", height = "100%")
     )
   })
 
@@ -5023,7 +5215,7 @@ server <- function(input, output, session) {
       print_or_draw_enhanced_plot(values$current_enhanced_plot, input$enhanced_plot_width, input$enhanced_plot_height)
       incProgress(0.4, detail = "绘图完成")
     })
-  }, width = function() input$enhanced_plot_width * 72, height = function() input$enhanced_plot_height * 72)
+  }, width = function() input$enhanced_plot_width * 96, height = function() input$enhanced_plot_height * 96, res = 96)
 
   output$download_enhanced_pdf <- downloadHandler(
     filename = function() {
@@ -5302,12 +5494,19 @@ server <- function(input, output, session) {
   output$basic_plot_ui <- renderUI({
     width <- max(1, safe_numeric(input$plot_width %||% 12))
     height <- max(1, safe_numeric(input$plot_height %||% 8))
+    width_px <- round(width * 96)
+    height_px <- round(height * 96)
     div(
-      style = paste0(
-        "width:100%; aspect-ratio:", width, "/", height,
-        "; min-height:360px; max-height:1100px;"
+      class = "plot-pan-viewport",
+      title = "可使用鼠标或触控拖动浏览大图",
+      div(
+        class = "plot-pan-stage",
+        div(
+          class = "plot-fixed-canvas",
+          style = paste0("width:", width_px, "px;height:", height_px, "px;"),
+          plotOutput("enrichment_plot", width = paste0(width_px, "px"), height = paste0(height_px, "px"))
+        )
       ),
-      plotOutput("enrichment_plot", width = "100%", height = "100%")
     )
   })
 
@@ -5318,7 +5517,7 @@ server <- function(input, output, session) {
       draw_plot_with_fonts(values$current_plot, values$current_plot_fonts %||% register_plot_fonts(), dpi = 96)
       incProgress(0.4, detail = "绘图完成")
     })
-  }, width = function() input$plot_width * 72, height = function() input$plot_height * 72)
+  }, width = function() input$plot_width * 96, height = function() input$plot_height * 96, res = 96)
   
   # 下载图表 - PDF
   output$download_pdf <- downloadHandler(
