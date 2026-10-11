@@ -1,6 +1,6 @@
 # 富集分析自助分析平台
-# version 1.5.0
-# last update: 2026/9/4
+# version 1.5.1
+# last update: 2026/10/11
 # Author: Yuntao Zhu
 # 作者：朱云涛
 # 物种包设置文件：~/Rscripts/EnrichmentAnalysis/dataset.config
@@ -769,8 +769,12 @@ format_kegg_display_id <- function(x) {
 
 normalize_group_label <- function(x) {
   label <- tolower(trimws(as.character(x)))
+  numeric_up <- label %in% c("1", "+1", "+")
+  numeric_down <- label %in% c("-1", "-")
   label <- gsub("[_ -]", "", label)
   dplyr::case_when(
+    numeric_up ~ "Up-regulated",
+    numeric_down ~ "Down-regulated",
     label %in% c("up", "upregulated", "upreg", "u", "1", "+", "increase", "increased", "high", "上调") ~ "Up-regulated",
     label %in% c("down", "downregulated", "downreg", "d", "-1", "-", "decrease", "decreased", "low", "下调") ~ "Down-regulated",
     TRUE ~ NA_character_
@@ -875,11 +879,22 @@ read_group_mapping <- function(upload) {
   }
 
   out <- data.frame(
-    gene_id = as.character(df[[gene_col]]),
+    gene_id = trimws(as.character(df[[gene_col]])),
     group = normalize_group_label(df[[group_col]]),
     stringsAsFactors = FALSE
   )
   out <- out[!is.na(out$gene_id) & out$gene_id != "" & !is.na(out$group), ]
+  conflicts <- out %>%
+    dplyr::distinct(gene_id, group) %>%
+    dplyr::count(gene_id, name = "n_groups") %>%
+    dplyr::filter(n_groups > 1)
+  if (nrow(conflicts) > 0) {
+    stop(paste0(
+      "分组文件中以下基因同时被标记为Up和Down：",
+      paste(head(conflicts$gene_id, 8), collapse = ", "),
+      ifelse(nrow(conflicts) > 8, "...", "")
+    ))
+  }
   out <- dplyr::distinct(out, gene_id, .keep_all = TRUE)
 
   if (nrow(out) == 0) {
@@ -2027,8 +2042,8 @@ make_difference_bubble_plot <- function(df, analysis_type = "go", metric = "pval
     stop("分组文件与富集基因没有交集，无法绘制差异气泡图")
   }
 
-  df <- dplyr::arrange(df, dplyr::desc(Significance), dplyr::desc(Count))
-  df <- dplyr::slice_head(df, n = min(top_n, nrow(df)))
+  # The shared picker/filter pipeline already selects and orders the terms.
+  # Keep top_n in the signature for compatibility, without truncating again.
   if (!"TermLabel" %in% names(df)) {
     df$TermLabel <- make_enhanced_term_label(df, "name")
   }
@@ -2957,7 +2972,7 @@ fluent_theme <- list(
 ui <- bootstrapPage(
   tags$head(
     tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
-    tags$title("富集分析平台 v1.5.0"),
+    tags$title("富集分析平台 v1.5.1"),
     tags$link(rel = "icon", href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230078d4'/><path d='M9 17h14M16 10v14' stroke='white' stroke-width='3'/></svg>"),
     tags$style(HTML("
       :root { --nav-width: 232px; --header-height: 56px; --page-gap: 18px; }
@@ -3031,7 +3046,7 @@ ui <- bootstrapPage(
         tags$button(type = "button", class = "fluent-nav-toggle", title = "展开或收起导航", onclick = "var s=document.getElementById('fluent-app-shell');if(window.innerWidth<=1300){s.classList.toggle('nav-open');}else{s.classList.toggle('nav-collapsed');}", "☰"),
         div(class = "fluent-brand", "GO/KEGG 富集分析平台"),
         div(id = "fluent-page-title", class = "fluent-page-title", "数据导入"),
-        div(class = "fluent-version", "v1.5.0")
+        div(class = "fluent-version", "v1.5.1")
       ),
       tags$aside(class = "fluent-sidebar", fluent_nav),
       tags$main(
@@ -3074,7 +3089,7 @@ ui <- bootstrapPage(
             h4("注释数据库选择"),
             selectInput("species", "选择注释数据库：",
                        choices = species_choices,
-                       selected = default_species),
+                       selected = default_species, width = "100%"),
             verbatimTextOutput("species_id_hint"),
             
             br(),
@@ -3261,6 +3276,19 @@ ui <- bootstrapPage(
             
             div(
               style = "padding: 20px;",
+
+              h3("v1.5.1", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
+              h5("更新日期：2026年10月11日", style = "color: #666; margin-bottom: 15px;"),
+              tags$ul(
+                style = "font-size: 15px; line-height: 1.8;",
+                tags$li("注释数据库下拉框默认占满卡片宽度，长名称显示更清楚，并支持窄屏自适应"),
+                tags$li("修复数值分组-1被误识别为上调，并检查手动分组文件的方向冲突"),
+                tags$li("切换注释数据库时保留已导入基因及自动Up/Down分组，清空旧分析结果"),
+                tags$li("差异气泡图复用共享筛选结果，不再重复排序或强制截断Top N"),
+                tags$li("绘图失败或无数据时清空旧图，下载名称与成功生成的图形类型保持一致"),
+                tags$li("保留Fluent界面、现有配色、富集统计方法及下载格式")
+              ),
+              br(),
 
               h3("v1.5.0", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
               h5("更新日期：2026年9月4日", style = "color: #666; margin-bottom: 15px;"),
@@ -3812,7 +3840,7 @@ ui <- bootstrapPage(
       div(
         style = "max-width: 1200px; margin: 0 auto;",
         h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #323130;"),
-        p("版本：1.5.0  | 日期：2026/9/4"),
+        p("版本：1.5.1  | 日期：2026/10/11"),
         p("作者：朱云涛 | 北京林业大学园林学院")
       )
     )
@@ -3834,6 +3862,7 @@ server <- function(input, output, session) {
     kegg_result = NULL,
     current_plot = NULL,
     current_plot_fonts = NULL,
+    current_plot_meta = NULL,
     current_enhanced_plot = NULL,
     kegg_class = NULL,
     enhanced_keep_key = NULL,
@@ -3867,6 +3896,7 @@ server <- function(input, output, session) {
     if (!isTRUE(clear_plots)) return(invisible(changed))
     values$current_plot <- NULL
     values$current_plot_fonts <- NULL
+    values$current_plot_meta <- NULL
     values$current_enhanced_plot <- NULL
     values$enhanced_filter_key <- NULL
     values$enhanced_hidden_terms <- character()
@@ -4043,6 +4073,7 @@ server <- function(input, output, session) {
       values$kegg_result <- NULL
       values$current_plot <- NULL
       values$current_plot_fonts <- NULL
+      values$current_plot_meta <- NULL
       values$current_enhanced_plot <- NULL
       values$enhanced_filter_key <- NULL
       values$enhanced_hidden_terms <- character()
@@ -4110,6 +4141,7 @@ server <- function(input, output, session) {
       values$kegg_result <- NULL
       values$current_plot <- NULL
       values$current_plot_fonts <- NULL
+      values$current_plot_meta <- NULL
       values$current_enhanced_plot <- NULL
 
       # 构建通知消息
@@ -4143,8 +4175,8 @@ server <- function(input, output, session) {
     values$kegg_result <- NULL
     values$current_plot <- NULL
     values$current_plot_fonts <- NULL
+    values$current_plot_meta <- NULL
     values$current_enhanced_plot <- NULL
-    values$auto_group_mapping <- NULL
     values$analysis_running <- FALSE
     values$analysis_attempted <- FALSE
     values$analysis_status <- list(go = "idle", kegg = "idle")
@@ -4518,6 +4550,7 @@ server <- function(input, output, session) {
     values$kegg_result <- NULL
     values$current_plot <- NULL
     values$current_plot_fonts <- NULL
+    values$current_plot_meta <- NULL
     values$current_enhanced_plot <- NULL
     values$analysis_running <- TRUE
     values$analysis_attempted <- TRUE
@@ -5015,6 +5048,8 @@ server <- function(input, output, session) {
   }, ignoreInit = TRUE, priority = 100)
 
   observeEvent(input$generate_enhanced_plot, {
+    values$current_enhanced_plot <- NULL
+    values$last_enhanced_error <- NULL
     withProgress(message = "正在绘图中...", value = 0, {
       tryCatch({
         incProgress(0.12, detail = "正在读取绘图参数")
@@ -5115,6 +5150,7 @@ server <- function(input, output, session) {
           )
           values$current_enhanced_plot <- list(
             kind = "category",
+            plot_type = plot_type,
             plot = p,
             data = plot_data,
             group_df = group_df,
@@ -5144,6 +5180,7 @@ server <- function(input, output, session) {
           )
           values$current_enhanced_plot <- list(
             kind = "difference",
+            plot_type = plot_type,
             plot = p,
             data = plot_data,
             analysis_type = analysis_type,
@@ -5158,6 +5195,7 @@ server <- function(input, output, session) {
         } else {
           values$current_enhanced_plot <- list(
             kind = "circos",
+            plot_type = plot_type,
             data = plot_data,
             title = if (analysis_type == "go") "GO enrichment circos" else "KEGG enrichment circos",
             top_n = input$enhanced_top_n %||% 20,
@@ -5220,7 +5258,8 @@ server <- function(input, output, session) {
   output$download_enhanced_pdf <- downloadHandler(
     filename = function() {
       timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-      paste0("enhanced_enrichment_", input$enhanced_plot_type, "_", timestamp, ".pdf")
+      req(values$current_enhanced_plot)
+      paste0("enhanced_enrichment_", values$current_enhanced_plot$plot_type, "_", timestamp, ".pdf")
     },
     content = function(file) {
       req(values$current_enhanced_plot)
@@ -5235,7 +5274,8 @@ server <- function(input, output, session) {
   output$download_enhanced_png <- downloadHandler(
     filename = function() {
       timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-      paste0("enhanced_enrichment_", input$enhanced_plot_type, "_", timestamp, ".png")
+      req(values$current_enhanced_plot)
+      paste0("enhanced_enrichment_", values$current_enhanced_plot$plot_type, "_", timestamp, ".png")
     },
     content = function(file) {
       req(values$current_enhanced_plot)
@@ -5250,7 +5290,8 @@ server <- function(input, output, session) {
   output$download_enhanced_svg <- downloadHandler(
     filename = function() {
       timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-      paste0("enhanced_enrichment_", input$enhanced_plot_type, "_", timestamp, ".svg")
+      req(values$current_enhanced_plot)
+      paste0("enhanced_enrichment_", values$current_enhanced_plot$plot_type, "_", timestamp, ".svg")
     },
     content = function(file) {
       req(values$current_enhanced_plot)
@@ -5264,6 +5305,9 @@ server <- function(input, output, session) {
   
   # 生成图表
   observeEvent(input$generate_plot, {
+    values$current_plot <- NULL
+    values$current_plot_fonts <- NULL
+    values$current_plot_meta <- NULL
     withProgress(message = "正在绘图中...", value = 0, {
       tryCatch({
       incProgress(0.15, detail = "正在准备数据")
@@ -5475,6 +5519,7 @@ server <- function(input, output, session) {
       
       values$current_plot <- p
       values$current_plot_fonts <- font_selection
+      values$current_plot_meta <- list(analysis_type = input$plot_type, chart_type = input$chart_type)
       incProgress(0.35, detail = "绘图完成")
       showNotification("图表生成成功！", type = "message", duration = 3)
       
@@ -5523,8 +5568,9 @@ server <- function(input, output, session) {
   output$download_pdf <- downloadHandler(
     filename = function() {
       timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-      plot_name <- ifelse(input$plot_type == "go", "GO", "KEGG")
-      chart_name <- ifelse(input$chart_type == "dotplot", "dotplot", "barplot")
+      req(values$current_plot, values$current_plot_meta)
+      plot_name <- ifelse(values$current_plot_meta$analysis_type == "go", "GO", "KEGG")
+      chart_name <- ifelse(values$current_plot_meta$chart_type == "dotplot", "dotplot", "barplot")
       paste(plot_name, "_", chart_name, "_", timestamp, ".pdf", sep = "")
     },
     content = function(file) {
@@ -5540,8 +5586,9 @@ server <- function(input, output, session) {
   output$download_png <- downloadHandler(
     filename = function() {
       timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-      plot_name <- ifelse(input$plot_type == "go", "GO", "KEGG")
-      chart_name <- ifelse(input$chart_type == "dotplot", "dotplot", "barplot")
+      req(values$current_plot, values$current_plot_meta)
+      plot_name <- ifelse(values$current_plot_meta$analysis_type == "go", "GO", "KEGG")
+      chart_name <- ifelse(values$current_plot_meta$chart_type == "dotplot", "dotplot", "barplot")
       paste(plot_name, "_", chart_name, "_", timestamp, ".png", sep = "")
     },
     content = function(file) {
@@ -5557,8 +5604,9 @@ server <- function(input, output, session) {
   output$download_svg <- downloadHandler(
     filename = function() {
       timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
-      plot_name <- ifelse(input$plot_type == "go", "GO", "KEGG")
-      chart_name <- ifelse(input$chart_type == "dotplot", "dotplot", "barplot")
+      req(values$current_plot, values$current_plot_meta)
+      plot_name <- ifelse(values$current_plot_meta$analysis_type == "go", "GO", "KEGG")
+      chart_name <- ifelse(values$current_plot_meta$chart_type == "dotplot", "dotplot", "barplot")
       paste(plot_name, "_", chart_name, "_", timestamp, ".svg", sep = "")
     },
     content = function(file) {

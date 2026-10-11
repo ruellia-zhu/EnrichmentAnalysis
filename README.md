@@ -2,6 +2,10 @@
 
 R Shiny application for GO/KEGG enrichment analysis and publication-style visualization, with support for custom OrgDb annotation packages commonly used in non-model species projects.
 
+Current version: **v1.5.1** (2026-10-11).
+
+This release fixes signed numeric group labels, rejects conflicting group assignments, preserves automatic grouping when switching databases, and makes difference bubble filtering and plot downloads consistent. The annotation database selector now fills its card width. See [the changelog](update_log.md) for details.
+
 ## Gallery
 
 | Category bar | Enrichment circos |
@@ -27,6 +31,7 @@ R Shiny application for GO/KEGG enrichment analysis and publication-style visual
 - Multiple Nature-style palettes plus three low-saturation palettes, Okabe–Ito, Lancet, JAMA, Morandi, and a reference-style palette.
 - PDF, PNG, and SVG export with progress feedback during rendering.
 - Modern Fluent UI shell with responsive navigation and collapsible visualization settings.
+- Full-width annotation database selector with responsive long-name display.
 - Full-size plot previews with two-dimensional scrolling and mouse/touch drag panning.
 
 ## Installation
@@ -57,7 +62,13 @@ BiocManager::install(c("GO.db", "AnnotationDbi", "clusterProfiler", "enrichplot"
 Run:
 
 ```r
-shiny::runApp(".")
+shiny::runApp("富集分析ShinyApp.r")
+```
+
+Logic regression tests (no private database configuration required):
+
+```bash
+Rscript tests/regression_v151.R
 ```
 
 ## Dataset Configuration
@@ -88,6 +99,10 @@ The OrgDb package should provide gene-to-GO annotation. For KEGG enrichment, the
 ## Group File
 
 Grouped category bars, grouped circos plots, and difference bubble plots require Up/Down grouping. When a standard differential-expression table contains `Gene_ID` and `Regulation`, the app automatically excludes NS rows and uses the Up/Down values as a locked group mapping; the manual group upload is then hidden. Otherwise, upload a group file in `.csv`, `.tsv`, `.xls`, or `.xlsx` format.
+
+Numeric labels `1`, `+1`, and `+` mean Up; `-1` and `-` mean Down. Duplicate records with the same direction are merged; conflicting Up/Down assignments for one gene reject the entire group file. Switching annotation databases preserves imported genes and automatic grouping, but clears previous analysis results and plots.
+
+Enhanced plots share the selected-term filtering pipeline. Disabling Top N does not impose a second limit on difference bubble plots. A new plotting attempt clears the previous plot, including when no data remain or generation fails. Download filenames describe the successfully generated plot, not subsequent control changes.
 
 Required columns:
 
@@ -176,6 +191,8 @@ Please add a license file before distributing this repository publicly.
 
 这是一个用于 GO/KEGG 富集分析和自动绘图的 R Shiny App，支持本地自定义 OrgDb 注释包，适合非模式物种转录组、基因组和功能注释项目。
 
+当前版本：**v1.5.1**（2026-10-11）。本版修复数值分组方向、分组冲突、切换数据库后的自动分组丢失、差异气泡图重复筛选及旧图下载问题，并加宽注释数据库下拉框。详细变更见[更新日志](update_log.md)。
+
 ## 图形示例
 
 | 分类柱状图 | 富集 circos 图 |
@@ -200,6 +217,7 @@ Please add a license file before distributing this repository publicly.
 - 提供多套Nature风格、3套低饱和度配色、Okabe–Ito、Lancet、JAMA、莫兰迪和参考图风格配色。
 - 支持 PDF、PNG、SVG 导出，并在绘图和导出时显示进度。
 - 使用 Fluent UI 现代化界面，支持响应式导航和可收起的可视化参数区。
+- 注释数据库下拉框占满所在卡片宽度，长名称可读，并支持窄屏自适应。
 - 大尺寸图片预览支持水平、垂直滚动以及鼠标或触控拖动。
 
 ## 安装与启动
@@ -230,7 +248,13 @@ BiocManager::install(c("GO.db", "AnnotationDbi", "clusterProfiler", "enrichplot"
 启动：
 
 ```r
-shiny::runApp(".")
+shiny::runApp("富集分析ShinyApp.r")
+```
+
+逻辑回归测试（无需私有数据库配置）：
+
+```bash
+Rscript tests/regression_v151.R
 ```
 
 ## 数据库配置
@@ -261,6 +285,10 @@ OrgDb 包需要提供基因到 GO 的注释。KEGG 富集会优先使用自定�
 ## 分组文件
 
 分组分类柱状图、分组 circos 图和富集差异气泡图需要上调/下调分组。标准差异分析表包含 `Gene_ID` 和 `Regulation` 时，App 会自动排除 NS，并将 Up/Down 作为锁定的分组映射；此时隐藏手动上传控件且不允许覆盖。其他输入仍可上传 `.csv`、`.tsv`、`.xls`、`.xlsx` 分组文件。
+
+数值标签 `1`、`+1`、`+` 表示上调，`-1`、`-` 表示下调。同一基因同方向的重复记录会合并；同时出现上调和下调时拒绝整个分组文件。切换注释数据库会保留导入的基因及自动分组，但清空旧分析结果和图形。
+
+增强图共用条目筛选流程，关闭 Top N 后差异气泡图不再额外截断。每次重新生成会清空旧图，无数据或生成失败时不会继续显示、下载旧图。下载名称对应成功生成的图形，不受之后尚未生成的控件选择影响。
 
 必需字段：
 
