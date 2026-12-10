@@ -1,12 +1,12 @@
 # 富集分析自助分析平台
-# version 1.5.2
+# version 1.5.3
 # last update: 2026/12/11
 # Author: Yuntao Zhu
 # 作者：朱云涛
 # 物种包设置文件：~/Rscripts/EnrichmentAnalysis/dataset.config
 
 library(shiny)
-library(shiny.fluent)
+library(bslib)
 library(shinyWidgets)
 library(DT)
 library(plotly)
@@ -28,6 +28,10 @@ library(AnnotationDbi)
 library(enrichplot)
 library(RColorBrewer)
 library(colourpicker)
+
+APP_VERSION <- "1.5.3"
+CLUSTERPROFILER_VERSION <- as.character(utils::packageVersion("clusterProfiler"))
+options(shiny.maxRequestSize = 100 * 1024^2)
 
 load_dataset_config <- function(config_path = "dataset.config") {
   if (!file.exists(config_path)) {
@@ -2887,984 +2891,1574 @@ default_species <- dataset_meta$package_name[[1]]
 pathway2name <- load_pathway2name("~/Rscripts/enrichment/pathway2name.csv")
 legacy_pathway_names <- load_legacy_kegg_names("kegg_legacy_pathway_names.csv")
 
-fluent_card <- function(..., title = NULL, status = NULL, solidHeader = FALSE, width = 12) {
-  is_settings <- !is.null(title) && grepl("参数设置$", title)
-  is_preview <- !is.null(title) && grepl("可视化结果$", title)
-  card_class <- paste(
-    "fluent-card",
-    paste0("fluent-span-", width),
-    if (is_settings) "settings-card" else "",
-    if (is_preview) "preview-card" else ""
-  )
-  header_actions <- NULL
-  if (is_settings) {
-    header_actions <- shiny.fluent::IconButton(
-      iconProps = list(iconName = "ChevronLeft"),
-      title = "收起参数",
-      ariaLabel = "收起参数",
-      onClick = shiny.fluent::JS("function(e){e.currentTarget.closest('.row').classList.add('settings-collapsed');}")
-    )
-  } else if (is_preview) {
-    header_actions <- tagList(
-      shiny.fluent::DefaultButton(
-        text = "参数设置",
-        iconProps = list(iconName = "Settings"),
-        onClick = shiny.fluent::JS("function(e){e.currentTarget.closest('.row').classList.remove('settings-collapsed');}")
+# 定义UI（bslib 现代科研宽屏工作台）
+app_theme <- bslib::bs_theme(
+  version = 5,
+  bg = "#F5F2EB",
+  fg = "#2C2A26",
+  primary = "#568C87",
+  secondary = "#5C564E",
+  success = "#568C87",
+  info = "#616C8C",
+  warning = "#C27803",
+  danger = "#D95F18",
+  base_font = "Microsoft YaHei, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+  "body-bg" = "#F5F2EB",
+  "navbar-bg" = "#FAF8F4",
+  "card-bg" = "#FAF8F4",
+  "card-cap-bg" = "#FAF8F4",
+  "card-border-color" = "#E2DDD3",
+  "card-border-radius" = "0.75rem",
+  "input-bg" = "#FCFBF8",
+  "input-border-color" = "#D6D0C4",
+  "accordion-bg" = "#FAF8F4",
+  "accordion-button-bg" = "#FAF8F4",
+  "accordion-button-active-bg" = "#EFECE4",
+  "accordion-button-active-color" = "#3F6D68"
+)
+
+ui <- bslib::page_navbar(
+  id = "main_tabs",
+  title = div(
+    class = "brand-title-block",
+    div("GO/KEGG富集分析", class = "brand-title-main"),
+    div("Enrichment Analysis", class = "brand-title-sub")
+  ),
+  window_title = paste0("GO/KEGG富集分析 v", APP_VERSION),
+  theme = app_theme,
+  fillable = FALSE,
+  fluid = TRUE,
+  navbar_options = bslib::navbar_options(bg = "#FAF8F4", theme = "light", underline = FALSE),
+
+  header = tagList(
+    tags$head(
+      tags$link(
+        rel = "icon",
+        href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23568C87'/><path d='M9 17h14M16 10v14' stroke='white' stroke-width='3'/></svg>"
       ),
-      shiny.fluent::PrimaryButton(
-        text = "生成图表",
-        iconProps = list(iconName = "Play"),
-        onClick = shiny.fluent::JS(paste0(
-          "function(e){var r=e.currentTarget.closest('.row');",
-          "var b=r.querySelector('#generate_plot, #generate_enhanced_plot');if(b){b.click();}}"
-        ))
-      )
+      tags$style(HTML("
+        body {
+          background-color: #F5F2EB;
+          color: #2C2A26;
+          min-height: 100vh;
+          padding-bottom: 54px;
+        }
+        .navbar {
+          background-color: #FAF8F4 !important;
+          border-bottom: 1px solid #E2DDD3 !important;
+          box-shadow: 0 1px 3px rgba(44, 42, 38, 0.05);
+          padding-top: 0.45rem;
+          padding-bottom: 0.45rem;
+        }
+        .navbar-brand {
+          display: flex;
+          align-items: center;
+          margin-right: 1.5rem;
+          padding-top: 0;
+          padding-bottom: 0;
+        }
+        .brand-title-block {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+        }
+        .brand-title-main {
+          font-size: 16px;
+          font-weight: 700;
+          color: #2C2A26;
+          line-height: 1.2;
+        }
+        .brand-title-sub {
+          font-size: 11px;
+          color: #6B655C;
+          letter-spacing: 0.2px;
+          line-height: 1.2;
+          margin-top: 2px;
+        }
+        .navbar-nav .nav-link {
+          border-radius: 0.5rem;
+          padding: 0.42rem 0.85rem !important;
+          margin: 0 2px;
+          font-weight: 500;
+          font-size: 0.9rem;
+          color: #5C564E !important;
+          transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .navbar-nav .nav-link:hover {
+          background-color: #EFECE4;
+          color: #2C2A26 !important;
+        }
+        .navbar-nav .nav-link.active {
+          background-color: #568C87 !important;
+          color: #FAF8F4 !important;
+          box-shadow: 0 1px 3px rgba(86, 140, 135, 0.30);
+        }
+        .status-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 0.28rem 0.65rem;
+          border-radius: 999px;
+          font-size: 12px;
+          font-weight: 500;
+          border: 1px solid #DFD9CE;
+          background: #F2EFE7;
+          color: #4A463F;
+        }
+        .status-pill-teal {
+          background: #EBF3F2;
+          border-color: #BFD7D4;
+          color: #3F6D68;
+        }
+        .status-pill-up {
+          background: #FBEAE8;
+          border-color: #EFC6C2;
+          color: #C83E37;
+        }
+        .status-pill-down {
+          background: #E8F1FA;
+          border-color: #C3D9F0;
+          color: #2563EB;
+        }
+        .card {
+          background-color: #FAF8F4;
+          box-shadow: 0 1px 3px rgba(44, 42, 38, 0.05);
+          border-color: #E2DDD3;
+        }
+        .card-header {
+          background-color: #FAF8F4;
+          border-bottom: 1px solid #EAE5DB;
+          font-weight: 600;
+          color: #2C2A26;
+        }
+        .bslib-sidebar-layout {
+          border-radius: 0.75rem;
+          border: 1px solid #E2DDD3;
+          background-color: #F5F2EB;
+        }
+        .bslib-sidebar-layout > .sidebar {
+          background-color: #FAF8F4;
+          border-right: 1px solid #E2DDD3;
+        }
+        .bslib-sidebar-layout > .sidebar .sidebar-content {
+          overflow-x: visible;
+        }
+        .bslib-sidebar-layout > .main {
+          background-color: #F5F2EB;
+          padding: 1rem;
+        }
+        .workbench-page {
+          padding: 1rem 1.25rem 1.25rem 1.25rem;
+        }
+        .callout-tip {
+          background-color: #EBF3F2;
+          border: 1px solid #C5DCD9;
+          border-left: 4px solid #568C87;
+          border-radius: 0.5rem;
+          padding: 0.75rem 0.9rem;
+          font-size: 13px;
+          color: #2E524E;
+        }
+        .callout-warn {
+          background-color: #FAF1DF;
+          border: 1px solid #EBD5AD;
+          border-left: 4px solid #C27803;
+          border-radius: 0.5rem;
+          padding: 0.75rem 0.9rem;
+          font-size: 13px;
+          color: #6B4208;
+        }
+        .callout-muted {
+          background-color: #F2EFE7;
+          border: 1px solid #DFD9CE;
+          border-radius: 0.5rem;
+          padding: 0.75rem 0.9rem;
+          font-size: 12.5px;
+          color: #5C564E;
+        }
+        .kpi-card {
+          background: #FAF8F4;
+          border: 1px solid #E2DDD3;
+          border-radius: 0.75rem;
+          padding: 0.85rem 1rem;
+          box-shadow: 0 1px 2px rgba(44, 42, 38, 0.04);
+        }
+        .kpi-label {
+          font-size: 12px;
+          color: #6B655C;
+          margin-bottom: 0.25rem;
+        }
+        .kpi-value {
+          font-size: 1.35rem;
+          font-weight: 700;
+          line-height: 1.2;
+          font-variant-numeric: tabular-nums;
+          color: #2C2A26;
+        }
+        .kpi-note {
+          font-size: 12px;
+          color: #6B655C;
+          margin-top: 0.25rem;
+        }
+        .plot-pan-viewport {
+          width: 100%;
+          height: min(68vh, 760px);
+          min-height: 420px;
+          overflow: auto;
+          overscroll-behavior: contain;
+          cursor: grab;
+          background-color: #F2EFE7;
+          background-image:
+            linear-gradient(45deg, #EAE5DA 25%, transparent 25%),
+            linear-gradient(-45deg, #EAE5DA 25%, transparent 25%),
+            linear-gradient(45deg, transparent 75%, #EAE5DA 75%),
+            linear-gradient(-45deg, transparent 75%, #EAE5DA 75%);
+          background-size: 20px 20px;
+          background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+          border: 1px solid #D6D0C4;
+          border-radius: 0.5rem;
+          touch-action: none;
+        }
+        .card.bslib-full-screen .plot-pan-viewport {
+          height: calc(100vh - 180px);
+          max-height: none;
+        }
+        .plot-pan-viewport.is-panning {
+          cursor: grabbing;
+          user-select: none;
+        }
+        .plot-pan-stage {
+          display: grid;
+          place-items: center;
+          width: max-content;
+          height: max-content;
+          min-width: 100%;
+          min-height: 100%;
+          padding: 20px;
+          box-sizing: border-box;
+        }
+        .plot-fixed-canvas {
+          flex: 0 0 auto;
+          background: #FFFFFF;
+          box-shadow: 0 2px 10px rgba(44, 42, 38, 0.14);
+        }
+        .plot-fixed-canvas .shiny-plot-output,
+        .plot-fixed-canvas img {
+          display: block;
+          width: 100% !important;
+          height: 100% !important;
+        }
+        .empty-state-box {
+          min-height: 360px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          color: #6B655C;
+          padding: 2rem;
+          border: 1.5px dashed #CFC9BC;
+          border-radius: 0.75rem;
+          background: #F2EFE7;
+        }
+        pre.shiny-text-output {
+          background-color: #F2EFE7;
+          border: 1px solid #DFD9CE;
+          border-radius: 0.5rem;
+          padding: 0.75rem;
+          font-size: 12.5px;
+          color: #2C2A26;
+          white-space: pre-wrap;
+        }
+        .form-control, .form-select, .selectize-input,
+        .bootstrap-select > .dropdown-toggle {
+          background-color: #FCFBF8 !important;
+          border-color: #D6D0C4 !important;
+          color: #2C2A26 !important;
+        }
+        .selectize-dropdown,
+        .bootstrap-select .dropdown-menu {
+          background-color: #FCFBF8 !important;
+          border-color: #D6D0C4 !important;
+          color: #2C2A26 !important;
+          z-index: 1080 !important;
+        }
+        table.dataTable {
+          background-color: #FAF8F4 !important;
+          color: #2C2A26 !important;
+        }
+        table.dataTable thead th,
+        table.dataTable tbody td {
+          white-space: nowrap;
+        }
+        table.dataTable thead th {
+          background-color: #EFECE4 !important;
+          color: #2C2A26 !important;
+          border-bottom-color: #D6D0C4 !important;
+          min-width: 96px;
+          padding-left: 12px !important;
+          padding-right: 26px !important;
+        }
+        table.dataTable tbody tr {
+          background-color: #FAF8F4 !important;
+        }
+        table.dataTable.stripe tbody tr.odd,
+        table.dataTable.display tbody tr.odd {
+          background-color: #F4F1EA !important;
+        }
+        table.dataTable.hover tbody tr:hover,
+        table.dataTable.display tbody tr:hover {
+          background-color: #EAE5DA !important;
+        }
+        .dataTables_wrapper .dataTables_filter input,
+        .dataTables_wrapper .dataTables_length select {
+          background-color: #FCFBF8 !important;
+          border: 1px solid #D6D0C4 !important;
+          border-radius: 0.375rem;
+          color: #2C2A26 !important;
+          padding: 0.25rem 0.5rem;
+        }
+        .dataTables_wrapper .dataTables_length select {
+          padding-right: 1.75rem !important;
+          min-width: 4.5rem;
+        }
+        .accordion-item, .accordion-button, .accordion-body {
+          background-color: #FAF8F4;
+          color: #2C2A26;
+          border-color: #E2DDD3;
+        }
+        .accordion-button:not(.collapsed) {
+          background-color: #EFECE4;
+          color: #3F6D68;
+        }
+        #shiny-notification-panel {
+          top: auto;
+          bottom: 56px;
+          right: 24px;
+          width: auto;
+          max-width: 480px;
+          z-index: 2000;
+        }
+        .shiny-notification:has(.progress) {
+          min-width: 420px;
+          background: #FAF8F4;
+          border: 2px solid #568C87;
+          border-radius: 0.75rem;
+          box-shadow: 0 12px 30px rgba(44, 42, 38, 0.16);
+          padding: 1rem 1.15rem;
+          opacity: 1;
+        }
+        .shiny-progress-notification .progress {
+          height: 12px;
+          border-radius: 999px;
+          background-color: #E2DDD3;
+          margin-top: 8px;
+          margin-bottom: 8px;
+        }
+        .progress-bar,
+        .shiny-progress-notification .progress-bar {
+          background-color: #568C87 !important;
+          background-image: linear-gradient(45deg, rgba(250,248,244,.25) 25%, transparent 25%, transparent 50%, rgba(250,248,244,.25) 50%, rgba(250,248,244,.25) 75%, transparent 75%, transparent);
+          background-size: 1rem 1rem;
+          transition: width 0.25s ease;
+        }
+        .shiny-progress-notification .progress-text {
+          font-size: 14px;
+          color: #2C2A26;
+        }
+        .shiny-progress-notification .progress-message {
+          font-weight: 700;
+          color: #3F6D68;
+          display: block;
+          margin-bottom: 2px;
+        }
+        .shiny-progress-notification .progress-detail {
+          font-size: 13px;
+          color: #5C564E;
+        }
+        .slim-footer {
+          position: fixed;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          z-index: 1030;
+          background-color: #FAF8F4;
+          border-top: 1px solid #E2DDD3;
+          padding: 0.55rem 1.5rem;
+          font-size: 12px;
+          color: #6B655C;
+          box-shadow: 0 -1px 4px rgba(44, 42, 38, 0.04);
+        }
+        .slim-footer a {
+          color: #467772;
+          text-decoration: none;
+        }
+        .slim-footer a:hover {
+          text-decoration: underline;
+        }
+        .minicolors-panel {
+          z-index: 1080 !important;
+        }
+        .btn-primary, .btn-success {
+          background-color: #568C87 !important;
+          border-color: #568C87 !important;
+          color: #FAF8F4 !important;
+        }
+        .btn-primary:hover, .btn-primary:focus, .btn-primary:active,
+        .btn-success:hover, .btn-success:focus, .btn-success:active {
+          background-color: #467772 !important;
+          border-color: #467772 !important;
+          color: #FAF8F4 !important;
+        }
+        .btn-outline-primary {
+          color: #467772 !important;
+          border-color: #568C87 !important;
+        }
+        .btn-outline-primary:hover, .btn-outline-primary:focus {
+          background-color: #568C87 !important;
+          border-color: #568C87 !important;
+          color: #FAF8F4 !important;
+        }
+        .page-item.active .page-link {
+          background-color: #568C87 !important;
+          border-color: #568C87 !important;
+          color: #FAF8F4 !important;
+        }
+        .shiny-input-container .input-group .btn-file,
+        .btn-file {
+          background-color: #568C87 !important;
+          border-color: #568C87 !important;
+          color: #FAF8F4 !important;
+          font-weight: 500;
+        }
+        .shiny-input-container .input-group .btn-file:hover,
+        .shiny-input-container .input-group .btn-file:focus,
+        .shiny-input-container .input-group .btn-file:active,
+        .btn-file:hover, .btn-file:focus, .btn-file:active {
+          background-color: #467772 !important;
+          border-color: #467772 !important;
+          color: #FAF8F4 !important;
+        }
+      ")),
+      tags$script(HTML("
+        (function(){
+          var active=null;
+          function beginPan(e){
+            var v=e.target.closest('.plot-pan-viewport'); if(!v || e.button!==0) return;
+            active={v:v,x:e.clientX,y:e.clientY,left:v.scrollLeft,top:v.scrollTop};
+            v.classList.add('is-panning');
+            if(e.pointerId!==undefined && v.setPointerCapture){try{v.setPointerCapture(e.pointerId);}catch(ignore){}}
+            e.preventDefault();
+          }
+          function movePan(e){
+            if(!active) return; active.v.scrollLeft=active.left-(e.clientX-active.x); active.v.scrollTop=active.top-(e.clientY-active.y);
+            e.preventDefault();
+          }
+          function stopPan(){if(active){active.v.classList.remove('is-panning');active=null;}}
+          document.addEventListener('pointerdown',beginPan); document.addEventListener('pointermove',movePan);
+          document.addEventListener('pointerup',stopPan); document.addEventListener('pointercancel',stopPan);
+          document.addEventListener('mousedown',function(e){if(!active)beginPan(e);}); document.addEventListener('mousemove',movePan); document.addEventListener('mouseup',stopPan);
+          document.addEventListener('wheel',function(e){var v=e.target.closest('.plot-pan-viewport');if(v&&e.shiftKey){v.scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
+          document.addEventListener('shiny:value',function(e){if(e.name==='basic_plot_ui'||e.name==='enhanced_plot_ui'){setTimeout(function(){document.querySelectorAll('.plot-pan-viewport').forEach(function(v){v.scrollLeft=0;v.scrollTop=0;});},60);}});
+        })();
+        if (window.Shiny) {
+          Shiny.addCustomMessageHandler('toggleRunBtn', function(msg) {
+            var btn = document.getElementById('run_enrichment');
+            if (!btn) return;
+            if (msg.disabled) {
+              btn.disabled = true;
+              btn.dataset.origHtml = btn.innerHTML;
+              btn.innerHTML = '<i class=\"fa fa-spinner fa-spin\"></i> GO/KEGG 富集计算中...';
+            } else {
+              btn.disabled = false;
+              if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+            }
+          });
+        }
+      "))
     )
-  }
-  div(
-    class = card_class,
+  ),
+
+  footer = tags$footer(
+    class = "slim-footer",
     div(
-      class = "fluent-card-header",
-      shiny.fluent::Text(variant = "large", title %||% ""),
-      shiny.fluent::Stack(
-        horizontal = TRUE,
-        verticalAlign = "center",
-        tokens = list(childrenGap = 8),
-        className = "fluent-card-actions",
-        header_actions
+      class = "d-flex flex-wrap justify-content-between align-items-center gap-2",
+      span("GO/KEGG富集分析平台 | 作者：朱云涛（北京林业大学园林学院）"),
+      span(
+        "邮箱：",
+        tags$a("yuntaozhu1997@gmail.com", href = "mailto:yuntaozhu1997@gmail.com"),
+        "  |  ",
+        span(paste0("App v", APP_VERSION, " · clusterProfiler v", CLUSTERPROFILER_VERSION), class = "app-version-badge"),
+        "  |  最后更新: 2026-12-11"
       )
-    ),
-    div(class = "fluent-card-body", ...)
-  )
-}
-
-fluent_nav <- shiny.fluent::Nav(
-  groups = list(list(links = list(
-    list(name = "数据导入", key = "data_import", url = "#data_import", icon = "CloudUpload"),
-    list(name = "富集分析", key = "enrichment", url = "#enrichment", icon = "Processing"),
-    list(name = "GO结果", key = "go_results", url = "#go_results", icon = "Table"),
-    list(name = "KEGG结果", key = "kegg_results", url = "#kegg_results", icon = "Table"),
-    list(name = "基础可视化", key = "visualization", url = "#visualization", icon = "BarChart4"),
-    list(name = "增强可视化", key = "visualization_enhanced", url = "#visualization_enhanced", icon = "DonutChart"),
-    list(name = "更新日志", key = "changelog", url = "#changelog", icon = "History")
-  ))),
-  initialSelectedKey = "data_import",
-  onLinkClick = shiny.fluent::JS(
-    "function(e,item){e.preventDefault();",
-    "Shiny.setInputValue('fluent_nav',item.key,{priority:'event'});",
-    "var t=document.getElementById('fluent-page-title');if(t){t.textContent=item.name;}",
-    "var s=document.getElementById('fluent-app-shell');if(window.innerWidth<=1300&&s){s.classList.remove('nav-open');}}"
+    )
   ),
-  styles = list(root = list(height = "100%", overflowY = "auto", boxSizing = "border-box"))
-)
 
-fluent_theme <- list(
-  palette = list(
-    themePrimary = "#0078D4",
-    themeDark = "#005A9E",
-    neutralLighterAlt = "#FAF9F8",
-    neutralLight = "#EDEBE9",
-    neutralPrimary = "#242424",
-    white = "#FFFFFF"
-  )
-)
-
-ui <- bootstrapPage(
-  tags$head(
-    tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
-    tags$title("富集分析平台 v1.5.2"),
-    tags$link(rel = "icon", href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230078d4'/><path d='M9 17h14M16 10v14' stroke='white' stroke-width='3'/></svg>"),
-    tags$style(HTML("
-      :root { --nav-width: 232px; --header-height: 56px; --page-gap: 18px; }
-      html, body { width: 100%; min-height: 100%; margin: 0; background: #f5f7fa; color: #242424; }
-      body { overflow-x: hidden; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
-      #fluent-app-shell { min-height: 100vh; display: grid; grid-template-columns: var(--nav-width) minmax(0, 1fr); grid-template-rows: var(--header-height) minmax(0, 1fr); }
-      .fluent-app-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 18px; background: #fff; border-bottom: 1px solid #e1dfdd; box-shadow: 0 1px 3px rgba(0,0,0,.06); z-index: 30; }
-      .fluent-brand { min-width: calc(var(--nav-width) - 56px); font-weight: 700; color: #005a9e; letter-spacing: .02em; }
-      .fluent-page-title { font-size: 18px; font-weight: 600; }
-      .fluent-version { margin-left: auto; color: #605e5c; font-size: 13px; }
-      .fluent-nav-toggle { border: 0; background: transparent; width: 36px; height: 36px; border-radius: 4px; color: #323130; font-size: 18px; }
-      .fluent-nav-toggle:hover { background: #edebe9; }
-      .fluent-sidebar { grid-column: 1; grid-row: 2; background: #fff; border-right: 1px solid #e1dfdd; min-height: 0; overflow: hidden; transition: width .18s ease, transform .18s ease; z-index: 25; }
-      .fluent-main { grid-column: 2; grid-row: 2; min-width: 0; padding: var(--page-gap); overflow: auto; }
-      #fluent-app-shell.nav-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
-      #fluent-app-shell.nav-collapsed .fluent-sidebar { width: 0; border-right: 0; }
-      #fluent-app-shell.nav-collapsed .fluent-brand { min-width: 0; }
-      .fluent-main > .tabbable > .nav { display: none !important; }
-      .fluent-main > .tabbable > .tab-content { padding: 0; }
-      .fluent-card { box-sizing: border-box; float: left; margin: 0 0 18px; padding: 0 9px; }
-      .fluent-span-12 { width: 100%; } .fluent-span-8 { width: 66.6667%; } .fluent-span-4 { width: 33.3333%; }
-      .fluent-card-header { min-height: 50px; display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 0 18px; background: #fff; border: 1px solid #edebe9; border-bottom: 0; border-radius: 8px 8px 0 0; }
-      .fluent-card-actions { display: flex; align-items: center; gap: 8px; }
-      .fluent-card-body { min-height: 40px; padding: 18px; background: #fff; border: 1px solid #edebe9; border-radius: 0 0 8px 8px; box-shadow: 0 2px 7px rgba(0,0,0,.05); }
-      .fluent-card-body h4, .fluent-card-body h5 { color: #323130; font-weight: 600; }
-      .fluent-card-body .form-control { border-color: #8a8886; border-radius: 3px; box-shadow: none; }
-      .fluent-card-body .form-control:focus { border-color: #0078d4; box-shadow: 0 0 0 1px #0078d4; }
-      .btn-primary, .btn-info { background: #0078d4; border-color: #0078d4; }
-      .btn-success { background: #107c10; border-color: #107c10; }
-      .btn-download { margin-top: 10px; }
-      .settings-card, .preview-card { transition: width .18s ease, opacity .18s ease; }
-      .settings-collapsed > .settings-card { display: none; }
-      .settings-collapsed > .preview-card { width: 100%; }
-      .plot-pan-viewport { width: 100%; height: min(68vh, 760px); min-height: 390px; overflow: auto; overscroll-behavior: contain; cursor: grab; background-color: #f3f2f1; background-image: linear-gradient(45deg,#e9e8e7 25%,transparent 25%),linear-gradient(-45deg,#e9e8e7 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e9e8e7 75%),linear-gradient(-45deg,transparent 75%,#e9e8e7 75%); background-size: 20px 20px; background-position: 0 0,0 10px,10px -10px,-10px 0; border: 1px solid #d2d0ce; border-radius: 4px; touch-action: none; }
-      .plot-pan-viewport.is-panning { cursor: grabbing; user-select: none; }
-      .plot-pan-stage { display: grid; place-items: center; width: max-content; height: max-content; min-width: 100%; min-height: 100%; padding: 20px; box-sizing: border-box; }
-      .plot-fixed-canvas { flex: 0 0 auto; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.14); }
-      .plot-fixed-canvas .shiny-plot-output, .plot-fixed-canvas img { display: block; width: 100% !important; height: 100% !important; }
-      footer.fluent-footer { clear: both; color: #605e5c; text-align: center; padding: 18px 12px 6px; font-size: 13px; }
-      @media (max-width: 1100px) { .fluent-span-4, .fluent-span-8 { width: 100%; } .settings-card { position: fixed; inset: var(--header-height) 0 0 auto; width: min(420px, 92vw); z-index: 40; overflow-y: auto; background: #f5f7fa; padding: 14px; box-shadow: -8px 0 24px rgba(0,0,0,.16); } .settings-collapsed > .settings-card { display: none; } }
-      @media (max-width: 1300px) { :root { --nav-width: 232px; --page-gap: 12px; } #fluent-app-shell { grid-template-columns: 1fr; } .fluent-sidebar { position: fixed; top: var(--header-height); bottom: 0; left: 0; width: var(--nav-width); transform: translateX(-100%); box-shadow: 8px 0 24px rgba(0,0,0,.16); } #fluent-app-shell.nav-open .fluent-sidebar { transform: translateX(0); } .fluent-main { grid-column: 1; } .fluent-brand { min-width: 0; } .fluent-version { display: none; } }
-    ")),
-    tags$script(HTML("
-      (function(){
-        var active=null;
-        function beginPan(e){
-          var v=e.target.closest('.plot-pan-viewport'); if(!v || e.button!==0) return;
-          active={v:v,x:e.clientX,y:e.clientY,left:v.scrollLeft,top:v.scrollTop};
-          v.classList.add('is-panning');
-          if(e.pointerId!==undefined && v.setPointerCapture){try{v.setPointerCapture(e.pointerId);}catch(ignore){}}
-          e.preventDefault();
-        }
-        function movePan(e){
-          if(!active) return; active.v.scrollLeft=active.left-(e.clientX-active.x); active.v.scrollTop=active.top-(e.clientY-active.y);
-          e.preventDefault();
-        }
-        function stopPan(){if(active){active.v.classList.remove('is-panning');active=null;}}
-        document.addEventListener('pointerdown',beginPan); document.addEventListener('pointermove',movePan);
-        document.addEventListener('pointerup',stopPan); document.addEventListener('pointercancel',stopPan);
-        document.addEventListener('mousedown',function(e){if(!active)beginPan(e);}); document.addEventListener('mousemove',movePan); document.addEventListener('mouseup',stopPan);
-        document.addEventListener('wheel',function(e){var v=e.target.closest('.plot-pan-viewport');if(v&&e.shiftKey){v.scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
-        document.addEventListener('shiny:value',function(e){if(e.name==='basic_plot_ui'||e.name==='enhanced_plot_ui'){setTimeout(function(){document.querySelectorAll('.plot-pan-viewport').forEach(function(v){v.scrollLeft=0;v.scrollTop=0;});},60);}});
-      })();
-    "))
-  ),
-  div(
-      id = "fluent-app-shell",
-      class = "fluent-app-shell",
-      div(
-        class = "fluent-app-header",
-        tags$button(type = "button", class = "fluent-nav-toggle", title = "展开或收起导航", onclick = "var s=document.getElementById('fluent-app-shell');if(window.innerWidth<=1300){s.classList.toggle('nav-open');}else{s.classList.toggle('nav-collapsed');}", "☰"),
-        div(class = "fluent-brand", "GO/KEGG 富集分析平台"),
-        div(id = "fluent-page-title", class = "fluent-page-title", "数据导入"),
-        div(class = "fluent-version", "v1.5.2")
-      ),
-      tags$aside(class = "fluent-sidebar", fluent_nav),
-      tags$main(
-        class = "fluent-main",
-        tabsetPanel(id = "main_tabs", type = "hidden", selected = "data_import",
-      # 数据导入页面
-      tabPanel(title = "数据导入", value = "data_import",
-        fluidRow(
-          fluent_card(
-            title = "基因ID输入", status = "primary", solidHeader = TRUE, width = 12,
-            h4("输入方式选择"),
-            radioButtons("input_method", "选择输入方式：",
-                        choices = list("上传文件" = "file", "文本输入" = "text"),
-                        selected = "text"),
-            
-            conditionalPanel(
-              condition = "input.input_method == 'file'",
-              div(
-                tags$strong("可直接上传差异分析结果 CSV 表格"),
-                tags$br(),
-                "检测到 Gene_ID 与 Regulation（或 Direction）列时，将自动保留 Up/Down、排除 NS，并读取增强图分组。",
-                style = "background:#eef7ff; border-left:4px solid #3c8dbc; padding:10px 12px; margin-bottom:12px;"
+  # 1. 数据导入
+  bslib::nav_panel(
+    title = "1. 数据导入",
+    value = "data_import",
+    icon = icon("upload"),
+    div(
+      class = "workbench-page",
+      bslib::layout_columns(
+        col_widths = c(5, 7),
+        bslib::card(
+          bslib::card_header("基因 ID 输入与物种配置"),
+          bslib::card_body(
+            class = "d-flex flex-column justify-content-between gap-3",
+            div(
+              radioButtons(
+                "input_method", "选择输入方式：",
+                choices = list("上传文件" = "file", "文本输入" = "text"),
+                selected = "text",
+                inline = TRUE
               ),
-              h5("支持格式：CSV, TSV, XLS, XLSX, TXT"),
-              fileInput("gene_file", "选择文件：",
-                       accept = c(".csv", ".tsv", ".xls", ".xlsx", ".txt")),
-              p("普通基因列表默认读取 Gene_ID/gene_id 或第一列；标准差异分析表若含 Regulation/Direction 列，将自动保留 Up/Down、排除 NS，并把该方向信息作为增强版锁定分组。",
-                style = "color: #666;")
+              conditionalPanel(
+                condition = "input.input_method == 'file'",
+                div(
+                  class = "callout-tip mb-3",
+                  tags$strong("可直接上传差异分析结果 CSV 表格", class = "d-block mb-1"),
+                  "检测到 Gene_ID 与 Regulation（或 Direction）列时，将自动保留 Up/Down、排除 NS，并读取增强图分组。"
+                ),
+                fileInput(
+                  "gene_file", "选择文件（支持 CSV, TSV, XLS, XLSX, TXT）：",
+                  accept = c(".csv", ".tsv", ".xls", ".xlsx", ".txt"),
+                  width = "100%"
+                ),
+                div(
+                  class = "callout-muted mb-3",
+                  "普通基因列表默认读取 Gene_ID / gene_id 或第一列；标准差异分析表若含 Regulation / Direction 列，将自动保留 Up/Down、排除 NS，并作为增强版锁定分组。"
+                )
+              ),
+              conditionalPanel(
+                condition = "input.input_method == 'text'",
+                textAreaInput(
+                  "gene_text", "基因ID（每行一个）：",
+                  placeholder = "例如：\nLily07G02690.1\nLily03G01234.1\n...",
+                  rows = 10, width = "100%"
+                ),
+                div(class = "callout-muted mb-3", "请每行输入一个基因 ID，确认时将自动去重并清理空白。")
+              ),
+              selectInput(
+                "species", "选择注释数据库：",
+                choices = species_choices,
+                selected = default_species,
+                width = "100%"
+              )
             ),
-            
-            conditionalPanel(
-              condition = "input.input_method == 'text'",
-              h5("直接输入基因ID列表"),
-              textAreaInput("gene_text", "基因ID（每行一个）：",
-                           placeholder = "例如：\nLily07G02690.1\nLily03G01234.1\n...",
-                           rows = 10, width = "100%"),
-              p("请每行输入一个基因ID", style = "color: #666;")
+            actionButton("confirm_input", "确认输入", icon = icon("check"), class = "btn btn-primary btn-lg w-100")
+          )
+        ),
+        bslib::card(
+          full_screen = TRUE,
+          bslib::card_header("数据库示例与导入概览"),
+          bslib::card_body(
+            div(
+              class = "mb-3",
+              tags$div("当前数据库序列 ID 格式提示：", class = "fw-semibold text-dark mb-1"),
+              verbatimTextOutput("species_id_hint")
             ),
-            
-            h4("注释数据库选择"),
-            selectInput("species", "选择注释数据库：",
-                       choices = species_choices,
-                       selected = default_species, width = "100%"),
-            verbatimTextOutput("species_id_hint"),
-            
-            br(),
-            actionButton("confirm_input", "确认输入", class = "btn-primary btn-lg"),
-            br(), br(),
-            
+            hr(class = "my-2"),
             conditionalPanel(
               condition = "output.data_loaded",
               div(
-                h5("数据概览", style = "color: #3c8dbc;"),
-                verbatimTextOutput("data_summary"),
-                style = "background-color: #f9f9f9; padding: 15px; border-radius: 5px;"
+                tags$div("数据导入概览", class = "fw-semibold mb-2", style = "color: #3F6D68;"),
+                verbatimTextOutput("data_summary")
               )
-            )
-          )
-        )
-      ),
-      
-      # 富集分析页面
-      tabPanel(title = "富集分析", value = "enrichment",
-        fluidRow(
-          fluent_card(
-            title = "运行富集分析", status = "primary", solidHeader = TRUE, width = 12,
-            
+            ),
             conditionalPanel(
               condition = "!output.data_loaded",
               div(
-                h4("请先导入基因数据", style = "color: #d9534f;"),
-                p("请到数据导入页面上传文件或输入基因ID列表"),
-                style = "text-align: center; padding: 20px;"
+                class = "empty-state-box",
+                icon("upload", class = "fa-3x mb-3 text-secondary"),
+                h5("尚未确认基因数据", class = "text-dark mb-1"),
+                p("请在左侧上传文件或输入基因 ID，选择注释数据库后点击「确认输入」。", class = "mb-0")
+              )
+            )
+          )
+        )
+      )
+    )
+  ),
+
+  # 2. 富集分析
+  bslib::nav_panel(
+    title = "2. 富集分析",
+    value = "enrichment",
+    icon = icon("chart-line"),
+    div(
+      class = "workbench-page",
+      bslib::layout_sidebar(
+        sidebar = bslib::sidebar(
+          width = 320,
+          open = "desktop",
+          h6("GO & KEGG 一键分析", class = "fw-bold mb-2"),
+          conditionalPanel(
+            condition = "output.data_loaded",
+            div(
+              class = "callout-tip mb-3",
+              "使用当前已导入的基因集合依次执行 GO 与 KEGG 富集分析，单项失败不阻断另一项。"
+            ),
+            actionButton(
+              "run_enrichment", "运行GO和KEGG富集分析",
+              icon = icon("play"),
+              class = "btn btn-primary btn-lg w-100"
+            ),
+            conditionalPanel(
+              condition = "output.analysis_running",
+              div(
+                class = "callout-tip mt-3 fw-semibold",
+                icon("spinner", class = "fa-spin"),
+                " 正在依次运行 GO 和 KEGG 富集分析..."
               )
             ),
-            
             conditionalPanel(
-              condition = "output.data_loaded",
-              actionButton("run_enrichment", "运行GO和KEGG富集分析", class = "btn-success btn-lg", width = "100%"),
-              conditionalPanel(
-                condition = "output.analysis_running",
-                div("正在依次运行GO和KEGG富集分析...", class = "text-info", style = "margin-top:12px; font-weight:bold;")
-              ),
-              
-              br(),
-              
-              conditionalPanel(
-                condition = "output.analysis_attempted || output.go_done || output.kegg_done",
-                h4("分析状态", style = "color: #3c8dbc;"),
-                uiOutput("analysis_status_ui"),
-                br(),
+              condition = "output.analysis_attempted || output.go_done || output.kegg_done",
+              hr(class = "my-3"),
+              h6("分析状态", class = "fw-bold mb-2"),
+              uiOutput("analysis_status_ui")
+            )
+          ),
+          conditionalPanel(
+            condition = "!output.data_loaded",
+            div(
+              class = "callout-warn",
+              tags$strong("请先导入基因数据", class = "d-block text-danger mb-1"),
+              "请先前往「1. 数据导入」页面上传或输入基因 ID 并点击确认。"
+            )
+          )
+        ),
+        div(
+          conditionalPanel(
+            condition = "!output.data_loaded",
+            bslib::card(
+              bslib::card_body(
                 div(
-                  h5("分析简报", style = "color: #3c8dbc;"),
-                  uiOutput("analysis_report_ui"),
-                  style = "background-color: #f9f9f9; padding: 15px; border-radius: 5px;"
+                  class = "empty-state-box",
+                  icon("circle-exclamation", class = "fa-3x mb-3 text-danger"),
+                  h4("请先导入基因数据", class = "text-danger mb-1"),
+                  p("请前往「1. 数据导入」页面上传文件或粘贴基因 ID 列表。", class = "mb-0")
+                )
+              )
+            )
+          ),
+          conditionalPanel(
+            condition = "output.data_loaded && (output.analysis_attempted || output.go_done || output.kegg_done)",
+            bslib::card(
+              full_screen = TRUE,
+              bslib::card_header("分析简报与质控汇总"),
+              bslib::card_body(
+                uiOutput("analysis_report_ui")
+              )
+            )
+          ),
+          conditionalPanel(
+            condition = "output.data_loaded && !(output.analysis_attempted || output.go_done || output.kegg_done)",
+            bslib::card(
+              bslib::card_body(
+                div(
+                  class = "empty-state-box",
+                  icon("chart-line", class = "fa-3x mb-3 text-secondary"),
+                  h5("数据已就绪，等待运行富集分析", class = "text-dark mb-1"),
+                  p("点击左侧「运行GO和KEGG富集分析」按钮后，此处将展示分析简报与指标卡。", class = "mb-0")
                 )
               )
             )
           )
         )
-      ),
-      
-      # GO结果页面
-      tabPanel(title = "GO结果", value = "go_results",
-        fluidRow(
-          fluent_card(
-            title = "GO富集分析结果", status = "primary", solidHeader = TRUE, width = 12,
-            
+      )
+    )
+  ),
+
+  # 3. GO结果
+  bslib::nav_panel(
+    title = "3. GO结果",
+    value = "go_results",
+    icon = icon("table"),
+    div(
+      class = "workbench-page",
+      conditionalPanel(
+        condition = "output.go_done",
+        bslib::layout_sidebar(
+          sidebar = bslib::sidebar(
+            width = 320,
+            open = "desktop",
+            h6("GO 结果摘要", class = "fw-bold mb-2"),
+            verbatimTextOutput("go_summary"),
+            hr(class = "my-2"),
+            h6("表格阈值筛选", class = "fw-bold mb-2"),
+            checkboxInput("go_filter", "启用阈值筛选", value = FALSE),
             conditionalPanel(
-              condition = "!output.go_done",
+              condition = "input.go_filter",
               div(
-                h4("暂无GO分析结果", style = "color: #d9534f;"),
-                p("请先在富集分析页面运行GO富集分析"),
-                style = "text-align: center; padding: 20px;"
+                class = "callout-muted mb-2",
+                numericInput("go_pval_filter", "P值阈值：", value = 0.05, min = 0, max = 1, step = 0.01),
+                numericInput("go_qval_filter", "Q值阈值：", value = 0.2, min = 0, max = 1, step = 0.01)
               )
             ),
-            
-            conditionalPanel(
-              condition = "output.go_done",
-              div(
-                h5("结果摘要", style = "color: #3c8dbc;"),
-                verbatimTextOutput("go_summary"),
-                style = "background-color: #f9f9f9; padding: 15px; border-radius: 5px; margin-bottom: 15px;"
-              ),
-              
-              fluidRow(
-                column(4,
-                  checkboxInput("go_filter", "启用阈值筛选", value = FALSE)
-                ),
-                column(4,
-                  conditionalPanel(
-                    condition = "input.go_filter",
-                    numericInput("go_pval_filter", "P值阈值：", value = 0.05, min = 0, max = 1, step = 0.01)
-                  )
-                ),
-                column(4,
-                  conditionalPanel(
-                    condition = "input.go_filter",
-                    numericInput("go_qval_filter", "Q值阈值：", value = 0.2, min = 0, max = 1, step = 0.01)
-                  )
-                )
-              ),
-              
-              downloadButton("download_go", "下载GO结果", class = "btn-download btn-info"),
-              br(), br(),
-              
+            hr(class = "my-2"),
+            downloadButton("download_go", "下载GO结果 (CSV)", class = "btn btn-primary w-100")
+          ),
+          bslib::card(
+            full_screen = TRUE,
+            bslib::card_header("GO 富集分析结果表"),
+            bslib::card_body(
               DT::dataTableOutput("go_table")
             )
           )
         )
       ),
-      
-      # KEGG结果页面
-      tabPanel(title = "KEGG结果", value = "kegg_results",
-        fluidRow(
-          fluent_card(
-            title = "KEGG富集分析结果", status = "primary", solidHeader = TRUE, width = 12,
-            
+      conditionalPanel(
+        condition = "!output.go_done",
+        bslib::card(
+          bslib::card_body(
+            div(
+              class = "empty-state-box",
+              icon("table", class = "fa-3x mb-3 text-danger"),
+              h4("暂无GO分析结果", class = "text-danger mb-1"),
+              p("请先前往「2. 富集分析」页面运行 GO 富集分析。", class = "mb-0")
+            )
+          )
+        )
+      )
+    )
+  ),
+
+  # 4. KEGG结果
+  bslib::nav_panel(
+    title = "4. KEGG结果",
+    value = "kegg_results",
+    icon = icon("diagram-project"),
+    div(
+      class = "workbench-page",
+      conditionalPanel(
+        condition = "output.kegg_done",
+        bslib::layout_sidebar(
+          sidebar = bslib::sidebar(
+            width = 330,
+            open = "desktop",
+            h6("KEGG 结果摘要", class = "fw-bold mb-2"),
+            verbatimTextOutput("kegg_summary"),
+            hr(class = "my-2"),
+            h6("植物适用性与阈值筛选", class = "fw-bold mb-2"),
+            checkboxInput(
+              "kegg_plant_filter_result",
+              "智能排除植物不适用的KEGG通路（推荐）",
+              value = TRUE
+            ),
+            uiOutput("kegg_plant_filter_status"),
+            checkboxInput("kegg_filter", "启用阈值筛选", value = FALSE),
             conditionalPanel(
-              condition = "!output.kegg_done",
+              condition = "input.kegg_filter",
               div(
-                h4("暂无KEGG分析结果", style = "color: #d9534f;"),
-                p("请先在富集分析页面运行KEGG富集分析"),
-                style = "text-align: center; padding: 20px;"
+                class = "callout-muted mb-2",
+                numericInput("kegg_pval_filter", "P值阈值：", value = 0.05, min = 0, max = 1, step = 0.01),
+                numericInput("kegg_qval_filter", "Q值阈值：", value = 0.2, min = 0, max = 1, step = 0.01)
               )
             ),
-            
+            hr(class = "my-2"),
+            h6("下载结果表格", class = "fw-bold mb-2"),
+            div(
+              class = "d-flex flex-column gap-2",
+              downloadButton("download_kegg_plant_filtered", "下载植物适用KEGG结果", class = "btn btn-primary w-100"),
+              downloadButton("download_kegg", "下载原始KEGG结果", class = "btn btn-outline-primary w-100")
+            )
+          ),
+          div(
+            class = "d-flex flex-column gap-3",
+            bslib::card(
+              full_screen = TRUE,
+              bslib::card_header("KEGG 富集分析结果表"),
+              bslib::card_body(
+                DT::dataTableOutput("kegg_table")
+              )
+            ),
             conditionalPanel(
-              condition = "output.kegg_done",
-              div(
-                h5("结果摘要", style = "color: #3c8dbc;"),
-                verbatimTextOutput("kegg_summary"),
-                style = "background-color: #f9f9f9; padding: 15px; border-radius: 5px; margin-bottom: 15px;"
-              ),
-              
-              fluidRow(
-                column(4,
-                  checkboxInput("kegg_filter", "启用阈值筛选", value = FALSE)
-                ),
-                column(4,
-                  conditionalPanel(
-                    condition = "input.kegg_filter",
-                    numericInput("kegg_pval_filter", "P值阈值：", value = 0.05, min = 0, max = 1, step = 0.01)
-                  )
-                ),
-                column(4,
-                  conditionalPanel(
-                    condition = "input.kegg_filter",
-                    numericInput("kegg_qval_filter", "Q值阈值：", value = 0.2, min = 0, max = 1, step = 0.01)
-                  )
-                )
-              ),
-
-              checkboxInput(
-                "kegg_plant_filter_result",
-                "智能排除植物不适用的KEGG通路（推荐）",
-                value = TRUE
-              ),
-              uiOutput("kegg_plant_filter_status"),
-
-              fluidRow(
-                column(6, downloadButton("download_kegg", "下载原始KEGG结果", class = "btn-download btn-info")),
-                column(6, downloadButton("download_kegg_plant_filtered", "下载植物适用KEGG结果", class = "btn-download btn-success"))
-              ),
-              br(), br(),
-
-              conditionalPanel(
-                condition = "input.kegg_plant_filter_result",
-                tags$details(
-                  style = "margin-bottom: 15px;",
-                  tags$summary("查看智能排除明细", style = "cursor: pointer; font-weight: 600; color: #3c8dbc;"),
+              condition = "input.kegg_plant_filter_result",
+              bslib::accordion(
+                id = "kegg_excluded_accordion",
+                open = FALSE,
+                bslib::accordion_panel(
+                  title = "查看智能排除明细",
+                  icon = icon("filter"),
                   DT::dataTableOutput("kegg_excluded_table")
                 )
-              ),
-
-              DT::dataTableOutput("kegg_table")
-            )
-          )
-        )
-      ),
-      
-      # 更新日志页面
-      tabPanel(title = "更新日志", value = "changelog",
-        fluidRow(
-          fluent_card(
-            title = "版本更新日志", status = "primary", solidHeader = TRUE, width = 12,
-            
-            div(
-              style = "padding: 20px;",
-
-              h3("v1.5.2", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
-              h5("更新日期：2026年12月11日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("显式指定 colourpicker::colourInput()，修复同一 R 会话加载 shinyjs 后触发 colourInput() 遮蔽报错的隐患"),
-                tags$li("为表格筛选、下拉选择器、Fluent UI 组件、数据读写与富集调用补齐显式包命名空间前缀，降低多包同名函数冲突风险"),
-                tags$li("新增 v1.5.2 命名空间遮蔽回归测试；保留界面、配色、富集统计方法与输入输出格式")
-              ),
-              br(),
-
-              h3("v1.5.1", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
-              h5("更新日期：2026年10月11日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("注释数据库下拉框默认占满卡片宽度，长名称显示更清楚，并支持窄屏自适应"),
-                tags$li("修复数值分组-1被误识别为上调，并检查手动分组文件的方向冲突"),
-                tags$li("切换注释数据库时保留已导入基因及自动Up/Down分组，清空旧分析结果"),
-                tags$li("差异气泡图复用共享筛选结果，不再重复排序或强制截断Top N"),
-                tags$li("绘图失败或无数据时清空旧图，下载名称与成功生成的图形类型保持一致"),
-                tags$li("保留Fluent界面、现有配色、富集统计方法及下载格式")
-              ),
-              br(),
-
-              h3("v1.5.0", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
-              h5("更新日期：2026年9月4日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("使用shiny.fluent重建应用外壳，统一导航、卡片、操作按钮和状态反馈"),
-                tags$li("界面以16:9为默认设计基准，并支持窄屏响应式导航和参数面板"),
-                tags$li("基础版和增强版参数区支持收起，结果预览可获得更大工作空间"),
-                tags$li("图片预览按用户设置尺寸显示，大图支持上下左右滚动、鼠标和触控拖动"),
-                tags$li("增强版新增低饱和度配色1/2/3，并为不同方案配置差异化的上调/下调颜色；基迪奥风格保持不变"),
-                tags$li("保持v1.4.3的分析逻辑、结果统计、输入输出ID和下载格式不变")
-              ),
-              br(),
-
-              h3("v1.4.3", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2026年9月3日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("GO和KEGG富集分析合并为一个按钮，两项独立执行并保留成功结果"),
-                tags$li("分析简报升级为数据库、输入与差异基因比例、显著GO/KEGG构成、自动结论和分析警告"),
-                tags$li("新增Okabe–Ito、Lancet、JAMA和莫兰迪四套增强版配色"),
-                tags$li("Circos中心图例放大并增加行距，右侧分类和显著性图例整体垂直居中"),
-                tags$li("数据导入区明确支持直接上传带Gene_ID和Regulation的差异分析CSV"),
-                tags$li("简报生成纳入一键分析进度，改为数据库、输入、差异基因、显著GO/KEGG及过滤前后Class I统计"),
-                tags$li("基础版和增强版在合格条目不足Top N时显示实际绘图数量"),
-                tags$li("调整Circos计数轴端点标签，减少相邻扇区1000与1的重叠")
-              ),
-              br(),
-
-              h3("v1.4.2", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2026年9月2日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("基础版和增强版新增Times New Roman+宋体、Arial+宋体字体方案"),
-                tags$li("基础版新增字号控件，坐标轴与图例默认改为英文并取消坐标轴粗体"),
-                tags$li("修复改变图片宽高后增强图主图、底部标签框和图例错位"),
-                tags$li("增强分类图按实际图片尺寸和字体宽度换行，减少底部空白"),
-                tags$li("circos新增外圈条目、轨道数字、坐标刻度和图例四类字号控件"),
-                tags$li("KEGG新增默认开启的植物适用性智能过滤、排除原因明细及原始/植物适用结果双下载"),
-                tags$li("结果页、基础版和增强版的KEGG数据源全局同步，BRITE不可用时回退到名称规则并提示部分过滤"),
-                tags$li("修复增强版选择器与实际绘图条目不一致：取消条目后自动补位，所有增强图使用同一批通路ID"),
-                tags$li("提高基础图、增强分类图、差异气泡图和circos默认字号，并对高密度参数组合给出排版建议"),
-                tags$li("修复分类柱状图仅有上调或仅有下调时单根柱宽翻倍，固定保留Up/Down两个位置"),
-                tags$li("修复KEGG植物过滤默认状态不同步及Top 20过滤后不递补的问题"),
-                tags$li("增加已退役KEGG通路ID名称兼容，KO01058显示为Acridone alkaloid biosynthesis"),
-                tags$li("基础图默认标题改为英文，并修复增强版GO首次进入时选择器未就绪导致无数据可绘制"),
-                tags$li("KEGG分类柱状图仅显示Class II分类名称；切换到Circos、气泡图或GO分类图后恢复ID、名称和ID+名称选项"),
-                tags$li("Circos中心图例按完整边界精确居中，圆图区保持等比例，外侧图例使用独立区域并固定保留10 mm间距")
-              ),
-              br(),
-
-              h3("v1.4.1", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2026年9月1日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("基础版默认渐变色更新为低值#3498DB、高值#E74C3C"),
-                tags$li("修复KEGG基础版和增强版通路ID与名称显示，统一使用KOxxxxx格式"),
-                tags$li("新增跨平台中文字体自动检测与回退，修复PNG、PDF、SVG导出中文方框"),
-                tags$li("纯英文和数字统一使用Times New Roman；含中文的完整标题或标签整段使用自动检测到的中文字体"),
-                tags$li("标准差异分析CSV自动读取Gene_ID与Regulation作为锁定分组，自动分组存在时隐藏手动上传控件"),
-                tags$li("放大增强分类柱状图底部条目和大类标签，并优化换行与底部留白")
-              ),
-              br(),
-
-              h3("v1.4.0", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2026年6月30日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("新增结果可视化（增强版），提供GO/KEGG分类柱状图、富集分析circos图和富集差异气泡图"),
-                tags$li("增强版支持上调/下调分组文件，提供up/down模板下载，并支持csv、tsv、xls、xlsx上传"),
-                tags$li("增强版筛选改为可组合选项，默认qvalue < 0.05并显示Top 20"),
-                tags$li("增强版新增标签显示方式和显示条目/通路控件，可手动剔除不需要的条目"),
-                tags$li("GO/KEGG分类柱状图改为连续图框，BP/MF/CC或KEGG Class I显示在底部"),
-                tags$li("绘图和导出流程增加进度提示，并修复PDF下载设备兼容问题"),
-                tags$li("KEGG分类柱状图使用KEGG BRITE br08901的Class II分类，并按需从KEGG REST加载最新分类"),
-                tags$li("绘图配色更新为低饱和Nature风格配色")
-              ),
-              br(),
-              
-              h3("v1.3.2", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("修复绘图模块阈值筛选逻辑：P值阈值改为按pvalue筛选，不再错误使用p.adjust"),
-                tags$li("增强绘图筛选兼容性：当qvalue缺失时自动回退使用p.adjust，减少误判“无可绘制数据”")
-              ),
-              br(),
-
-              h3("v1.3.1", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("修复GO富集分析在基因ID与注释库不匹配时只返回空结果的问题，新增重叠检查与明确提示"),
-                tags$li("选择注释数据库后显示该库部分序列ID示例，便于核对输入格式")
-              ),
-              br(),
-
-              h3("v1.3.0", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2026年3月27日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("将物种数据库配置从R脚本迁移至dataset.config"),
-                tags$li("分析时根据dataset.config动态读取元数据和OrgDb对象"),
-                tags$li("新增物种时仅需维护dataset.config即可生效")
-              ),
-              br(),
-
-              h3("v1.2.6", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2025年10月8日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("默认数据输出模式更改为数据框输入"),
-                tags$li("修复了偶尔出现的GO/KEGG结果出现NA导致报错的bug")
-              ),
-              br(),
-              
-              h3("v1.2.5", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              h5("更新日期：2025年9月16日", style = "color: #666; margin-bottom: 15px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li("添加了对岷江百合的支持"),
-                tags$li("改进了数据处理性能"),
-                tags$li("修复了已知bug")
-              ),
-              br(),
-              
-              h3("历史版本", style = "color: #3c8dbc; border-bottom: 2px solid #3c8dbc; padding-bottom: 10px;"),
-              tags$ul(
-                style = "font-size: 15px; line-height: 1.8;",
-                tags$li(tags$strong("v1.2.1-v1.2.4"), " - 添加了KEGG富集分析功能，修复若干bug"),
-                tags$li(tags$strong("v1.1.0"), " - 添加了可视化参数自定义功能"),
-                tags$li(tags$strong("v1.0.0"), " - 初始测试版本发布")
-              ),
-              br(),
-              
-              div(
-                style = "background-color: #f0f8ff; padding: 15px; border-left: 4px solid #3c8dbc; margin-top: 20px;",
-                h4("关于本平台", style = "color: #3c8dbc; margin-top: 0;"),
-                p("本平台是基于R Shiny开发的GO/KEGG富集分析工具，旨在为非模式植物研究提供全自动的数据分析技术支撑。", style = "margin-bottom: 10px;"),
-                p(tags$strong("开发者："), "朱云涛", style = "margin-bottom: 5px;"),
-                p(tags$strong("单位："), "北京林业大学园林学院", style = "margin-bottom: 5px;"),
-                p(tags$strong("技术支持："), "yuntaozhu1997@gmail.com")
               )
             )
           )
         )
       ),
-      
-      # 结果可视化（基础版）页面
-      tabPanel(title = "基础可视化", value = "visualization",
-        fluidRow(
-          fluent_card(
-            title = "基础版可视化参数设置", status = "primary", solidHeader = TRUE, width = 4,
-            
-            conditionalPanel(
-              condition = "!output.go_done && !output.kegg_done",
-              div(
-                h5("请先完成富集分析", style = "color: #d9534f;"),
-                style = "text-align: center; padding: 20px;"
+      conditionalPanel(
+        condition = "!output.kegg_done",
+        bslib::card(
+          bslib::card_body(
+            div(
+              class = "empty-state-box",
+              icon("diagram-project", class = "fa-3x mb-3 text-danger"),
+              h4("暂无KEGG分析结果", class = "text-danger mb-1"),
+              p("请先前往「2. 富集分析」页面运行 KEGG 富集分析。", class = "mb-0")
+            )
+          )
+        )
+      )
+    )
+  ),
+
+  # 5. 基础可视化
+  bslib::nav_panel(
+    title = "5. 基础可视化",
+    value = "visualization",
+    icon = icon("chart-bar"),
+    div(
+      class = "workbench-page",
+      conditionalPanel(
+        condition = "output.go_done || output.kegg_done",
+        bslib::layout_sidebar(
+          sidebar = bslib::sidebar(
+            width = 360,
+            open = "desktop",
+            h6("基础版可视化参数", class = "fw-bold mb-2"),
+            actionButton("generate_plot", "生成图表", icon = icon("play"), class = "btn btn-primary w-100 mb-3"),
+            bslib::accordion(
+              id = "basic_param_accordion",
+              open = c("数据与筛选", "外观与配色"),
+              multiple = TRUE,
+              bslib::accordion_panel(
+                title = "数据与筛选",
+                radioButtons(
+                  "plot_type", "选择要可视化的数据：",
+                  choices = list("GO分析结果" = "go", "KEGG分析结果" = "kegg"),
+                  selected = "go"
+                ),
+                conditionalPanel(
+                  condition = "input.plot_type == 'kegg'",
+                  radioButtons(
+                    "basic_kegg_data_source", "KEGG通路来源：",
+                    choices = list(
+                      "智能排除植物不适用条目（推荐）" = "filtered",
+                      "使用原始KEGG结果" = "raw"
+                    ),
+                    selected = "filtered"
+                  ),
+                  uiOutput("basic_kegg_filter_status")
+                ),
+                conditionalPanel(
+                  condition = "input.plot_type == 'go'",
+                  radioButtons(
+                    "go_ontology", "选择GO Ontology：",
+                    choices = list(
+                      "不分类" = "none",
+                      "按照BP/MF/CC分类" = "by_ontology",
+                      "只显示BP" = "BP",
+                      "只显示MF" = "MF",
+                      "只显示CC" = "CC"
+                    ),
+                    selected = "none"
+                  )
+                ),
+                selectInput(
+                  "chart_type", "选择图表类型：",
+                  choices = list("点图(Dotplot)" = "dotplot", "柱状图(Barplot)" = "barplot"),
+                  selected = "dotplot"
+                ),
+                bslib::layout_columns(
+                  col_widths = c(6, 6),
+                  numericInput("plot_pval", "P值阈值：", value = 0.05, min = 0, max = 1, step = 0.01),
+                  numericInput("plot_qval", "Q值阈值：", value = 0.2, min = 0, max = 1, step = 0.01)
+                ),
+                numericInput("top_n", "显示前N个条目：", value = 20, min = 1, max = 100, step = 1)
+              ),
+              bslib::accordion_panel(
+                title = "外观与配色",
+                selectInput(
+                  "gg_theme", "选择主题：",
+                  choices = c("nature", "bw", "classic", "minimal", "gray", "light", "void"),
+                  selected = "nature"
+                ),
+                radioButtons(
+                  "y_label_mode", "左侧坐标轴标签：",
+                  choices = list(
+                    "通路ID号" = "id",
+                    "通路名称" = "name",
+                    "通路ID+名称" = "id_name"
+                  ),
+                  selected = "name"
+                ),
+                bslib::layout_columns(
+                  col_widths = c(6, 6),
+                  colourpicker::colourInput("low_color", "低值颜色：", value = "#3498DB"),
+                  colourpicker::colourInput("high_color", "高值颜色：", value = "#E74C3C")
+                ),
+                bslib::layout_columns(
+                  col_widths = c(6, 6),
+                  selectInput(
+                    "font_family", "选择字体：",
+                    choices = list(
+                      "Times New Roman + 宋体" = "times_simsun",
+                      "Arial + 宋体" = "arial_simsun"
+                    ),
+                    selected = "times_simsun"
+                  ),
+                  numericInput(
+                    "font_size", "基础字号(pt)：",
+                    value = 14, min = 6, max = 24, step = 0.5
+                  )
+                ),
+                bslib::layout_columns(
+                  col_widths = c(6, 6),
+                  numericInput("plot_width", "宽度(英寸)：", value = 12, min = 6, max = 20, step = 1),
+                  numericInput("plot_height", "高度(英寸)：", value = 8, min = 4, max = 16, step = 1)
+                )
+              ),
+              bslib::accordion_panel(
+                title = "标题、图例与坐标轴",
+                checkboxInput("show_plot_title", "显示图表标题", TRUE),
+                textInput("plot_title_text", "图表标题内容：", value = ""),
+                checkboxInput("show_color_legend", "显示显著性图例(-log10(p.adjust))", TRUE),
+                textInput("color_legend_title", "显著性图例标题：", value = "-log10(p.adjust)"),
+                checkboxInput("show_size_legend", "显示基因数量图例", TRUE),
+                textInput("size_legend_title", "基因数量图例标题：", value = "Gene Count"),
+                checkboxInput("show_axis_titles", "显示坐标轴标题", value = TRUE),
+                conditionalPanel(
+                  condition = "input.show_axis_titles",
+                  textInput("x_axis_title", "X轴标题：", value = "Gene Count"),
+                  textInput("y_axis_title", "Y轴标题：", value = "Term")
+                )
               )
             ),
-            
-            conditionalPanel(
-              condition = "output.go_done || output.kegg_done",
-              h5("选择数据类型"),
-              radioButtons("plot_type", "选择要可视化的数据：",
-                          choices = list("GO分析结果" = "go", "KEGG分析结果" = "kegg"),
-                          selected = "go"),
-
-              conditionalPanel(
-                condition = "input.plot_type == 'kegg'",
-                radioButtons(
-                  "basic_kegg_data_source", "KEGG通路来源：",
-                  choices = list(
-                    "智能排除植物不适用条目（推荐）" = "filtered",
-                    "使用原始KEGG结果" = "raw"
-                  ),
-                  selected = "filtered"
-                ),
-                uiOutput("basic_kegg_filter_status")
-              ),
-              
-              conditionalPanel(
-                condition = "input.plot_type == 'go'",
-                h5("GO Ontology"),
-                radioButtons("go_ontology", "选择GO Ontology：",
-                            choices = list(
-                              "不分类" = "none",
-                              "按照BP/MF/CC分类" = "by_ontology",
-                              "只显示BP" = "BP",
-                              "只显示MF" = "MF",
-                              "只显示CC" = "CC"
-                            ),
-                            selected = "none")
-              ),
-
-              h5("标题与图例"),
-              checkboxInput("show_plot_title", "显示图表标题", TRUE),
-              textInput("plot_title_text", "图表标题内容：", value = ""),
-              checkboxInput("show_color_legend", "显示显著性图例(-log10(p.adjust))", TRUE),
-              textInput("color_legend_title", "显著性图例标题：", value = "-log10(p.adjust)"),
-              checkboxInput("show_size_legend", "显示基因数量图例", TRUE),
-              textInput("size_legend_title", "基因数量图例标题：", value = "Gene Count"),
-
-              h5("图表主题"),
-              selectInput(
-                "gg_theme", "选择主题：",
-                choices = c("nature", "bw", "classic", "minimal", "gray", "light", "void"),
-                selected = "nature"
-              ),
-              
-              h5("左侧坐标轴标签"),
-              radioButtons("y_label_mode", "选择标签显示：",
-                          choices = list(
-                            "通路ID号" = "id",
-                            "通路名称" = "name",
-                            "通路ID+名称" = "id_name"
-                          ),
-                          selected = "name"),
-              
-              h5("图表类型"),
-              selectInput("chart_type", "选择图表类型：",
-                         choices = list("点图(Dotplot)" = "dotplot", "柱状图(Barplot)" = "barplot"),
-                         selected = "dotplot"),
-              
-              h5("筛选参数"),
-              numericInput("plot_pval", "P值阈值：", value = 0.05, min = 0, max = 1, step = 0.01),
-              numericInput("plot_qval", "Q值阈值：", value = 0.2, min = 0, max = 1, step = 0.01),
-              numericInput("top_n", "显示前N个条目：", value = 20, min = 1, max = 100, step = 1),
-              
-              h5("图片设置"),
-              fluidRow(
-                column(6, numericInput("plot_width", "宽度(英寸)：", value = 12, min = 6, max = 20, step = 1)),
-                column(6, numericInput("plot_height", "高度(英寸)：", value = 8, min = 4, max = 16, step = 1))
-              ),
-              
-              h5("颜色设置"),
-              fluidRow(
-                column(6, colourpicker::colourInput("low_color", "低值颜色：", value = "#3498DB")),
-                column(6, colourpicker::colourInput("high_color", "高值颜色：", value = "#E74C3C"))
-              ),
-              
-              h5("字体设置"),
-              fluidRow(
-                column(6, selectInput(
-                  "font_family", "选择字体：",
-                  choices = list(
-                    "Times New Roman + 宋体" = "times_simsun",
-                    "Arial + 宋体" = "arial_simsun"
-                  ),
-                  selected = "times_simsun"
-                )),
-                column(6, numericInput(
-                  "font_size", "基础字号(pt)：",
-                  value = 14, min = 6, max = 24, step = 0.5
-                ))
-              ),
-              
-              h5("标题和标签设置"),
-              checkboxInput("show_axis_titles", "显示坐标轴标题", value = TRUE),
-              conditionalPanel(
-                condition = "input.show_axis_titles",
-                textInput("x_axis_title", "X轴标题：", value = "Gene Count"),
-                textInput("y_axis_title", "Y轴标题：", value = "Term")
-              ),
-              
-              br(),
-              actionButton("generate_plot", "生成图表", class = "btn-primary btn-lg", width = "100%")
-            )
-          ),
-          
-          fluent_card(
-            title = "基础版可视化结果", status = "primary", solidHeader = TRUE, width = 8,
-            
             conditionalPanel(
               condition = "output.plot_generated",
-              br(),
-              uiOutput("basic_plot_ui"),
-              br(),
-              fluidRow(
-                column(4, downloadButton("download_pdf", "下载PDF", class = "btn-download btn-info")),
-                column(4, downloadButton("download_png", "下载PNG", class = "btn-download btn-info")),
-                column(4, downloadButton("download_svg", "下载SVG", class = "btn-download btn-info"))
+              hr(class = "my-2"),
+              h6("导出图表 (PDF / PNG / SVG)", class = "fw-bold mb-2"),
+              bslib::layout_columns(
+                col_widths = c(4, 4, 4),
+                downloadButton("download_pdf", "PDF", class = "btn btn-primary btn-sm w-100"),
+                downloadButton("download_png", "PNG", class = "btn btn-outline-primary btn-sm w-100"),
+                downloadButton("download_svg", "SVG", class = "btn btn-outline-primary btn-sm w-100")
+              )
+            )
+          ),
+          bslib::card(
+            full_screen = TRUE,
+            bslib::card_header(
+              class = "d-flex flex-wrap justify-content-between align-items-center gap-2",
+              span("基础版可视化画布（支持滚轮、鼠标拖拽浏览大图及右下角全屏放大）"),
+              div(
+                class = "d-flex align-items-center gap-2",
+                uiOutput("basic_plot_header_badge"),
+                tags$button(
+                  type = "button",
+                  class = "btn btn-primary btn-sm",
+                  onclick = "var b=document.getElementById('generate_plot');if(b){b.click();}",
+                  icon("play"), " 生成图表"
+                )
               )
             ),
-            
-            conditionalPanel(
-              condition = "!output.plot_generated",
-              div(
-                h4("请设置参数并生成图表", style = "color: #666;"),
-                style = "text-align: center; padding: 50px;"
+            bslib::card_body(
+              conditionalPanel(
+                condition = "output.plot_generated",
+                uiOutput("basic_plot_ui")
+              ),
+              conditionalPanel(
+                condition = "!output.plot_generated",
+                div(
+                  class = "empty-state-box",
+                  icon("chart-bar", class = "fa-3x mb-3 text-secondary"),
+                  h5("请设置参数并生成图表", class = "text-dark mb-1"),
+                  p("在左侧调整筛选条件、颜色或字体后，点击「生成图表」即可在此预览与导出。", class = "mb-0")
+                )
               )
             )
           )
         )
       ),
-
-      # 结果可视化（增强版）页面
-      tabPanel(title = "增强可视化", value = "visualization_enhanced",
-        fluidRow(
-          fluent_card(
-            title = "增强版可视化参数设置", status = "primary", solidHeader = TRUE, width = 4,
-
-            conditionalPanel(
-              condition = "!output.go_done && !output.kegg_done",
-              div(
-                h5("请先完成GO或KEGG富集分析", style = "color: #d9534f;"),
-                style = "text-align: center; padding: 20px;"
-              )
-            ),
-
-            conditionalPanel(
-              condition = "output.go_done || output.kegg_done",
-              div(
-                style = "background-color: #f8fbfd; border-left: 4px solid #3c8dbc; padding: 10px 12px; margin-bottom: 12px;",
-                tags$strong("使用说明"),
-                tags$ul(
-                  style = "padding-left: 18px; margin-bottom: 0;",
-                  tags$li("分类柱状图默认不需要分组文件；选择分组、circos或差异气泡图时需上传gene_id/group分组文件。"),
-                  tags$li("KEGG分类使用KEGG BRITE Class II，首次生成KEGG增强图时会联网读取最新分类。"),
-                  tags$li("筛选可同时启用p/q阈值和Top N；也可在下方取消勾选不想显示的条目。"),
-                  tags$li("配色可选择Nature、Okabe–Ito、Lancet、JAMA、莫兰迪或基迪奥风格；色块文字会自动切换黑/白以保证可读性。")
-                )
-              ),
-
-              h5("数据与图形"),
-              radioButtons("enhanced_data_type", "选择要可视化的数据：",
-                          choices = list("GO分析结果" = "go", "KEGG分析结果" = "kegg"),
-                          selected = "go"),
-              conditionalPanel(
-                condition = "input.enhanced_data_type == 'kegg'",
-                radioButtons(
-                  "enhanced_kegg_data_source", "KEGG通路来源：",
-                  choices = list(
-                    "智能排除植物不适用条目（推荐）" = "filtered",
-                    "使用原始KEGG结果" = "raw"
-                  ),
-                  selected = "filtered"
-                ),
-                uiOutput("enhanced_kegg_filter_status")
-              ),
-              selectInput("enhanced_plot_type", "增强图类型：",
-                         choices = list(
-                           "分类柱状图" = "category_bar",
-                           "富集分析circos图" = "circos",
-                           "富集差异气泡图" = "difference_bubble"
-                         ),
-                         selected = "category_bar"),
-
-              h5("标签显示"),
-              radioButtons("enhanced_label_mode", "通路/条目标签：",
-                          choices = list(
-                            "只显示ID号" = "id",
-                            "只显示通路名称" = "name",
-                            "通路ID+名称" = "id_name"
-                          ),
-                          selected = "name"),
-              conditionalPanel(
-                condition = "input.enhanced_data_type == 'kegg' && input.enhanced_plot_type == 'category_bar'",
-                p(
-                  "KEGG分类柱状图按Class II汇总，每根柱包含多个通路，因此仅显示Class II分类名称，没有单一KO ID。",
-                  style = "color: #666; margin-top: -6px;"
-                )
-              ),
-
-              h5("配色方案"),
-              selectInput(
-                "enhanced_palette", "选择增强图配色：",
-                choices = enhanced_palette_choices(),
-                selected = "nature_classic"
-              ),
-              p("色块内文字会按背景明暗自动切换深色或白色，以保证可读性。", style = "color: #666; margin-top: -6px;"),
-
-              conditionalPanel(
-                condition = "input.enhanced_plot_type == 'category_bar'",
-                radioButtons("enhanced_bar_mode", "分类柱状图形式：",
-                            choices = list(
-                              "不分组（默认）" = "plain",
-                              "上调/下调肩并肩式" = "dodge",
-                              "上调/下调堆叠式" = "stack"
-                            ),
-                            selected = "plain")
-              ),
-              conditionalPanel(
-                condition = "input.enhanced_plot_type == 'circos'",
-                radioButtons("enhanced_circos_mode", "circos图形式：",
-                            choices = list(
-                              "区分上调/下调" = "grouped",
-                              "不区分上调/下调" = "plain"
-                            ),
-                            selected = "grouped"),
-                div(
-                  style = "background-color: #fffdf7; border-left: 4px solid #d8a334; padding: 10px 12px; margin: 8px 0 12px 0;",
-                  tags$strong("circos图解读"),
-                  tags$ul(
-                    style = "padding-left: 18px; margin-bottom: 0;",
-                    tags$li("每个扇区代表一个GO条目或KEGG通路；外圈彩色块表示所属GO本体或KEGG Class I，扇区先按大类分组，再在大类内按Rich Factor从高到低排列。"),
-                    tags$li("最外侧标尺为基因数量的对数刻度，1、10、100、1000用于比较不同扇区中色块长度对应的数量级。"),
-                    tags$li("显著性色块用颜色深浅表示-log10(p/q值)：颜色越深，富集显著性越强；色块内数字为该条目的背景或注释基因数。"),
-                    tags$li("区分上调/下调时，中间红蓝色块分别表示上调和下调富集基因数；不区分时显示选中基因数。"),
-                    tags$li("最内层柱高表示Rich Factor，柱越高说明输入基因在该条目背景中的占比越高。"),
-                    tags$li("建议仅显示通路ID，并将条目数控制在20以内，以获得最接近发表图的排版。")
-                  )
-                )
-              ),
-              conditionalPanel(
-                condition = "input.enhanced_plot_type == 'difference_bubble'",
-                checkboxInput("enhanced_show_bubble_title", "显示右侧Top条目标题", value = TRUE),
-                div(
-                  style = "background-color: #f7fbff; border-left: 4px solid #5c8eb8; padding: 10px 12px; margin: 8px 0 12px 0;",
-                  tags$strong("气泡图解读"),
-                  tags$ul(
-                    style = "padding-left: 18px; margin-bottom: 0;",
-                    tags$li("横轴为上下调方向分数：(上调基因数-下调基因数)/(上调基因数+下调基因数)，越靠右越偏上调，越靠左越偏下调。"),
-                    tags$li("纵轴为所选显著性指标的-log10值，越高说明富集越显著；水平参考线对应0.05阈值。"),
-                    tags$li("气泡大小表示富集基因数量，颜色表示GO本体或KEGG Class I；右侧表格列出当前Top条目的ID和Description。")
-                  )
-                )
-              ),
-
-              h5("分组文件"),
-              conditionalPanel(
-                condition = "input.enhanced_plot_type == 'difference_bubble' || (input.enhanced_plot_type == 'category_bar' && input.enhanced_bar_mode != 'plain') || (input.enhanced_plot_type == 'circos' && input.enhanced_circos_mode != 'plain')",
-                conditionalPanel(
-                  condition = "output.auto_group_loaded",
-                  div(
-                    icon("check-circle"),
-                    textOutput("auto_group_status", inline = TRUE),
-                    style = "color: #2e7d32; background: #edf7ed; border-left: 4px solid #43a047; padding: 10px 12px; margin-bottom: 10px;"
-                  )
-                ),
-                conditionalPanel(
-                  condition = "!output.auto_group_loaded",
-                  fileInput("enhanced_group_file", "上传上调/下调分组文件：",
-                            accept = c(".csv", ".tsv", ".txt", ".xls", ".xlsx")),
-                  downloadButton("download_group_template", "下载分组文件模板", class = "btn-download btn-info"),
-                  p("模板字段：gene_id, group；建议group填写up或down。", style = "color: #666; margin-top: 8px;")
-                )
-              ),
-              conditionalPanel(
-                condition = "(input.enhanced_plot_type == 'category_bar' && input.enhanced_bar_mode == 'plain') || (input.enhanced_plot_type == 'circos' && input.enhanced_circos_mode == 'plain')",
-                p("当前不分组图不需要上传分组文件。", style = "color: #666;")
-              ),
-
-              h5("筛选参数"),
-              checkboxGroupInput("enhanced_filter_options", "条目筛选方式：",
-                                 choices = list(
-                                   "启用p/q阈值筛选" = "threshold",
-                                   "启用Top N筛选" = "top_n"
-                                 ),
-                                 selected = c("threshold", "top_n")),
-              selectInput("enhanced_metric", "显著性指标：",
-                         choices = list("pvalue" = "pvalue", "qvalue" = "qvalue", "p.adjust" = "p.adjust"),
-                         selected = "qvalue"),
-              conditionalPanel(
-                condition = "input.enhanced_filter_options && input.enhanced_filter_options.indexOf('threshold') >= 0",
-                numericInput("enhanced_threshold", "阈值（小于）：", value = 0.05, min = 0, max = 1, step = 0.01)
-              ),
-              conditionalPanel(
-                condition = "input.enhanced_filter_options && input.enhanced_filter_options.indexOf('top_n') >= 0",
-                numericInput("enhanced_top_n", "显示前N个条目：", value = 20, min = 1, max = 100, step = 1),
-                selectInput("enhanced_top_by", "Top N排序：",
-                           choices = list("按所选显著性指标排序" = "metric", "按基因数量排序" = "count"),
-                           selected = "metric")
-              ),
-              shinyWidgets::pickerInput(
-                "enhanced_keep_terms", "显示条目/通路（分类柱状图中作为Class II汇总输入）：",
-                choices = NULL,
-                selected = NULL,
-                multiple = TRUE,
-                options = list(
-                  `actions-box` = TRUE,
-                  `live-search` = TRUE,
-                  `selected-text-format` = "count > 3",
-                  `none-selected-text` = "未选择任何条目",
-                  `count-selected-text` = "{0} 个条目已选择"
-                )
-              ),
-              p("默认全选；取消勾选会先剔除对应条目，再执行阈值和Top N筛选，Top N会自动由下一条候选补位；未选中的剔除项会保留在列表中，方便重新勾选恢复。", style = "color: #666; margin-top: -4px;"),
-
-              h5("图片设置"),
-              fluidRow(
-                column(6, numericInput("enhanced_plot_width", "宽度(英寸)：", value = 13, min = 6, max = 24, step = 0.5)),
-                column(6, numericInput("enhanced_plot_height", "高度(英寸)：", value = 10, min = 4, max = 20, step = 0.5))
-              ),
-              p("切换增强图类型时会自动填入推荐图片比例；气泡图默认使用更宽的横版比例，分类柱状图和circos图默认使用接近参考图的比例。", style = "color: #666; margin-top: -4px;"),
-              fluidRow(
-                column(6, selectInput(
-                  "enhanced_font_family", "字体：",
-                  choices = list(
-                    "Times New Roman + 宋体" = "times_simsun",
-                    "Arial + 宋体" = "arial_simsun"
-                  ),
-                  selected = "times_simsun"
-                )),
-                column(6, conditionalPanel(
-                  condition = "input.enhanced_plot_type != 'circos'",
-                  numericInput("enhanced_font_size", "基础字号(pt)：", value = 12, min = 6, max = 18, step = 0.5)
-                ))
-              ),
-              conditionalPanel(
-                condition = "input.enhanced_plot_type == 'circos'",
-                h5("Circos字号设置"),
-                fluidRow(
-                  column(6, numericInput("circos_outer_font_size", "外圈条目(pt)：", value = 12, min = 5, max = 18, step = 0.5)),
-                  column(6, numericInput("circos_track_font_size", "轨道数字(pt)：", value = 9, min = 5, max = 18, step = 0.5))
-                ),
-                fluidRow(
-                  column(6, numericInput("circos_axis_font_size", "坐标刻度(pt)：", value = 9, min = 5, max = 18, step = 0.5)),
-                  column(6, numericInput("circos_legend_font_size", "图例(pt)：", value = 13, min = 5, max = 18, step = 0.5))
-                )
-              ),
-
-              br(),
-              actionButton("generate_enhanced_plot", "生成增强图表", class = "btn-primary btn-lg", width = "100%")
-            )
-          ),
-
-          fluent_card(
-            title = "增强版可视化结果", status = "primary", solidHeader = TRUE, width = 8,
-
-            conditionalPanel(
-              condition = "output.enhanced_plot_generated",
-              br(),
-              uiOutput("enhanced_plot_ui"),
-              br(),
-              fluidRow(
-                column(4, downloadButton("download_enhanced_pdf", "下载PDF", class = "btn-download btn-info")),
-                column(4, downloadButton("download_enhanced_png", "下载PNG", class = "btn-download btn-info")),
-                column(4, downloadButton("download_enhanced_svg", "下载SVG", class = "btn-download btn-info"))
-              )
-            ),
-
-            conditionalPanel(
-              condition = "!output.enhanced_plot_generated",
-              div(
-                h4("请设置参数并生成增强图表", style = "color: #666;"),
-                style = "text-align: center; padding: 50px;"
-              )
+      conditionalPanel(
+        condition = "!output.go_done && !output.kegg_done",
+        bslib::card(
+          bslib::card_body(
+            div(
+              class = "empty-state-box",
+              icon("chart-bar", class = "fa-3x mb-3 text-danger"),
+              h4("请先完成富集分析", class = "text-danger mb-1"),
+              p("请先前往「2. 富集分析」页面运行 GO 或 KEGG 富集分析。", class = "mb-0")
             )
           )
         )
       )
-    ),
-    
-    # 页脚信息
-    tags$footer(
-      class = "fluent-footer",
-      div(
-        style = "max-width: 1200px; margin: 0 auto;",
-        h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #323130;"),
-        p("版本：1.5.2  | 日期：2026/12/11"),
-        p("作者：朱云涛 | 北京林业大学园林学院")
+    )
+  ),
+
+  # 6. 增强可视化
+  bslib::nav_panel(
+    title = "6. 增强可视化",
+    value = "visualization_enhanced",
+    icon = icon("circle-notch"),
+    div(
+      class = "workbench-page",
+      conditionalPanel(
+        condition = "output.go_done || output.kegg_done",
+        bslib::layout_sidebar(
+          sidebar = bslib::sidebar(
+            width = 380,
+            open = "desktop",
+            h6("增强版可视化参数", class = "fw-bold mb-2"),
+            actionButton("generate_enhanced_plot", "生成增强图表", icon = icon("play"), class = "btn btn-primary w-100 mb-3"),
+            bslib::accordion(
+              id = "enhanced_param_accordion",
+              open = c("数据与图形", "分组与筛选"),
+              multiple = TRUE,
+              bslib::accordion_panel(
+                title = "数据与图形",
+                radioButtons(
+                  "enhanced_data_type", "选择要可视化的数据：",
+                  choices = list("GO分析结果" = "go", "KEGG分析结果" = "kegg"),
+                  selected = "go"
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_data_type == 'kegg'",
+                  radioButtons(
+                    "enhanced_kegg_data_source", "KEGG通路来源：",
+                    choices = list(
+                      "智能排除植物不适用条目（推荐）" = "filtered",
+                      "使用原始KEGG结果" = "raw"
+                    ),
+                    selected = "filtered"
+                  ),
+                  uiOutput("enhanced_kegg_filter_status")
+                ),
+                selectInput(
+                  "enhanced_plot_type", "增强图类型：",
+                  choices = list(
+                    "分类柱状图" = "category_bar",
+                    "富集分析circos图" = "circos",
+                    "富集差异气泡图" = "difference_bubble"
+                  ),
+                  selected = "category_bar"
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_plot_type == 'category_bar'",
+                  radioButtons(
+                    "enhanced_bar_mode", "分类柱状图形式：",
+                    choices = list(
+                      "不分组（默认）" = "plain",
+                      "上调/下调肩并肩式" = "dodge",
+                      "上调/下调堆叠式" = "stack"
+                    ),
+                    selected = "plain"
+                  )
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_plot_type == 'circos'",
+                  radioButtons(
+                    "enhanced_circos_mode", "circos图形式：",
+                    choices = list(
+                      "区分上调/下调" = "grouped",
+                      "不区分上调/下调" = "plain"
+                    ),
+                    selected = "grouped"
+                  ),
+                  div(
+                    class = "callout-warn mb-2",
+                    tags$strong("circos图解读", class = "d-block mb-1"),
+                    tags$ul(
+                      class = "mb-0 ps-3",
+                      tags$li("每个扇区代表一个GO条目或KEGG通路；外圈彩色块表示所属GO本体或KEGG Class I，扇区先按大类分组，再在大类内按Rich Factor从高到低排列。"),
+                      tags$li("最外侧标尺为基因数量的对数刻度，1、10、100、1000用于比较不同扇区中色块长度对应的数量级。"),
+                      tags$li("显著性色块用颜色深浅表示-log10(p/q值)：颜色越深，富集显著性越强；色块内数字为该条目的背景或注释基因数。"),
+                      tags$li("区分上调/下调时，中间红蓝色块分别表示上调和下调富集基因数；不区分时显示选中基因数。"),
+                      tags$li("最内层柱高表示Rich Factor，柱越高说明输入基因在该条目背景中的占比越高。"),
+                      tags$li("建议仅显示通路ID，并将条目数控制在20以内，以获得最接近发表图的排版。")
+                    )
+                  )
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_plot_type == 'difference_bubble'",
+                  checkboxInput("enhanced_show_bubble_title", "显示右侧Top条目标题", value = TRUE),
+                  div(
+                    class = "callout-tip mb-2",
+                    tags$strong("气泡图解读", class = "d-block mb-1"),
+                    tags$ul(
+                      class = "mb-0 ps-3",
+                      tags$li("横轴为上下调方向分数：(上调基因数-下调基因数)/(上调基因数+下调基因数)，越靠右越偏上调，越靠左越偏下调。"),
+                      tags$li("纵轴为所选显著性指标的-log10值，越高说明富集越显著；水平参考线对应0.05阈值。"),
+                      tags$li("气泡大小表示富集基因数量，颜色表示GO本体或KEGG Class I；右侧表格列出当前Top条目的ID和Description。")
+                    )
+                  )
+                )
+              ),
+              bslib::accordion_panel(
+                title = "分组与筛选",
+                tags$div("分组文件", class = "fw-semibold mb-1"),
+                conditionalPanel(
+                  condition = "input.enhanced_plot_type == 'difference_bubble' || (input.enhanced_plot_type == 'category_bar' && input.enhanced_bar_mode != 'plain') || (input.enhanced_plot_type == 'circos' && input.enhanced_circos_mode != 'plain')",
+                  conditionalPanel(
+                    condition = "output.auto_group_loaded",
+                    div(
+                      class = "callout-tip mb-2",
+                      icon("circle-check"),
+                      " ",
+                      textOutput("auto_group_status", inline = TRUE)
+                    )
+                  ),
+                  conditionalPanel(
+                    condition = "!output.auto_group_loaded",
+                    fileInput(
+                      "enhanced_group_file", "上传上调/下调分组文件：",
+                      accept = c(".csv", ".tsv", ".txt", ".xls", ".xlsx"),
+                      width = "100%"
+                    ),
+                    downloadButton("download_group_template", "下载分组文件模板", class = "btn btn-outline-primary btn-sm w-100"),
+                    div(class = "callout-muted mt-2 mb-2", "模板字段：gene_id, group；建议group填写up或down。")
+                  )
+                ),
+                conditionalPanel(
+                  condition = "(input.enhanced_plot_type == 'category_bar' && input.enhanced_bar_mode == 'plain') || (input.enhanced_plot_type == 'circos' && input.enhanced_circos_mode == 'plain')",
+                  div(class = "callout-muted mb-2", "当前不分组图不需要上传分组文件。")
+                ),
+                hr(class = "my-2"),
+                checkboxGroupInput(
+                  "enhanced_filter_options", "条目筛选方式：",
+                  choices = list(
+                    "启用p/q阈值筛选" = "threshold",
+                    "启用Top N筛选" = "top_n"
+                  ),
+                  selected = c("threshold", "top_n")
+                ),
+                selectInput(
+                  "enhanced_metric", "显著性指标：",
+                  choices = list("pvalue" = "pvalue", "qvalue" = "qvalue", "p.adjust" = "p.adjust"),
+                  selected = "qvalue"
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_filter_options && input.enhanced_filter_options.indexOf('threshold') >= 0",
+                  numericInput("enhanced_threshold", "阈值（小于）：", value = 0.05, min = 0, max = 1, step = 0.01)
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_filter_options && input.enhanced_filter_options.indexOf('top_n') >= 0",
+                  numericInput("enhanced_top_n", "显示前N个条目：", value = 20, min = 1, max = 100, step = 1),
+                  selectInput(
+                    "enhanced_top_by", "Top N排序：",
+                    choices = list("按所选显著性指标排序" = "metric", "按基因数量排序" = "count"),
+                    selected = "metric"
+                  )
+                ),
+                shinyWidgets::pickerInput(
+                  "enhanced_keep_terms", "显示条目/通路（分类柱状图中作为Class II汇总输入）：",
+                  choices = NULL,
+                  selected = NULL,
+                  multiple = TRUE,
+                  width = "100%",
+                  options = list(
+                    `actions-box` = TRUE,
+                    `live-search` = TRUE,
+                    `selected-text-format` = "count > 3",
+                    `none-selected-text` = "未选择任何条目",
+                    `count-selected-text` = "{0} 个条目已选择"
+                  )
+                ),
+                div(
+                  class = "callout-muted mt-1",
+                  "默认全选；取消勾选会先剔除对应条目，再执行阈值和Top N筛选，Top N会自动由下一条候选补位；未选中的剔除项会保留在列表中，方便重新勾选恢复。"
+                )
+              ),
+              bslib::accordion_panel(
+                title = "标签、配色与排版",
+                radioButtons(
+                  "enhanced_label_mode", "通路/条目标签：",
+                  choices = list(
+                    "只显示ID号" = "id",
+                    "只显示通路名称" = "name",
+                    "通路ID+名称" = "id_name"
+                  ),
+                  selected = "name"
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_data_type == 'kegg' && input.enhanced_plot_type == 'category_bar'",
+                  div(
+                    class = "callout-muted mb-2",
+                    "KEGG分类柱状图按Class II汇总，每根柱包含多个通路，因此仅显示Class II分类名称，没有单一KO ID。"
+                  )
+                ),
+                selectInput(
+                  "enhanced_palette", "选择增强图配色：",
+                  choices = enhanced_palette_choices(),
+                  selected = "nature_classic"
+                ),
+                div(class = "callout-muted mb-2", "色块内文字会按背景明暗自动切换深色或白色，以保证可读性。"),
+                bslib::layout_columns(
+                  col_widths = c(6, 6),
+                  numericInput("enhanced_plot_width", "宽度(英寸)：", value = 13, min = 6, max = 24, step = 0.5),
+                  numericInput("enhanced_plot_height", "高度(英寸)：", value = 10, min = 4, max = 20, step = 0.5)
+                ),
+                div(
+                  class = "callout-muted mb-2",
+                  "切换增强图类型时会自动填入推荐图片比例；气泡图默认使用更宽的横版比例，分类柱状图和circos图默认使用接近参考图的比例。"
+                ),
+                bslib::layout_columns(
+                  col_widths = c(6, 6),
+                  selectInput(
+                    "enhanced_font_family", "字体：",
+                    choices = list(
+                      "Times New Roman + 宋体" = "times_simsun",
+                      "Arial + 宋体" = "arial_simsun"
+                    ),
+                    selected = "times_simsun"
+                  ),
+                  conditionalPanel(
+                    condition = "input.enhanced_plot_type != 'circos'",
+                    numericInput("enhanced_font_size", "基础字号(pt)：", value = 12, min = 6, max = 18, step = 0.5)
+                  )
+                ),
+                conditionalPanel(
+                  condition = "input.enhanced_plot_type == 'circos'",
+                  tags$div("Circos字号设置", class = "fw-semibold mt-2 mb-1"),
+                  bslib::layout_columns(
+                    col_widths = c(6, 6),
+                    numericInput("circos_outer_font_size", "外圈条目(pt)：", value = 12, min = 5, max = 18, step = 0.5),
+                    numericInput("circos_track_font_size", "轨道数字(pt)：", value = 9, min = 5, max = 18, step = 0.5)
+                  ),
+                  bslib::layout_columns(
+                    col_widths = c(6, 6),
+                    numericInput("circos_axis_font_size", "坐标刻度(pt)：", value = 9, min = 5, max = 18, step = 0.5),
+                    numericInput("circos_legend_font_size", "图例(pt)：", value = 13, min = 5, max = 18, step = 0.5)
+                  )
+                )
+              ),
+              bslib::accordion_panel(
+                title = "使用说明",
+                div(
+                  class = "callout-tip mb-0",
+                  tags$ul(
+                    class = "mb-0 ps-3",
+                    tags$li("分类柱状图默认不需要分组文件；选择分组、circos或差异气泡图时需上传gene_id/group分组文件。"),
+                    tags$li("KEGG分类使用KEGG BRITE Class II，首次生成KEGG增强图时会联网读取最新分类。"),
+                    tags$li("筛选可同时启用p/q阈值和Top N；也可在「分组与筛选」中取消勾选不想显示的条目。"),
+                    tags$li("配色可选择Nature、Okabe–Ito、Lancet、JAMA、莫兰迪或基迪奥风格；色块文字会自动切换黑/白以保证可读性。")
+                  )
+                )
+              )
+            ),
+            conditionalPanel(
+              condition = "output.enhanced_plot_generated",
+              hr(class = "my-2"),
+              h6("导出增强图表 (PDF / PNG / SVG)", class = "fw-bold mb-2"),
+              bslib::layout_columns(
+                col_widths = c(4, 4, 4),
+                downloadButton("download_enhanced_pdf", "PDF", class = "btn btn-primary btn-sm w-100"),
+                downloadButton("download_enhanced_png", "PNG", class = "btn btn-outline-primary btn-sm w-100"),
+                downloadButton("download_enhanced_svg", "SVG", class = "btn btn-outline-primary btn-sm w-100")
+              )
+            )
+          ),
+          bslib::card(
+            full_screen = TRUE,
+            bslib::card_header(
+              class = "d-flex flex-wrap justify-content-between align-items-center gap-2",
+              span("增强版可视化画布（支持滚轮、鼠标拖拽浏览大图及右下角全屏放大）"),
+              div(
+                class = "d-flex align-items-center gap-2",
+                uiOutput("enhanced_plot_header_badge"),
+                tags$button(
+                  type = "button",
+                  class = "btn btn-primary btn-sm",
+                  onclick = "var b=document.getElementById('generate_enhanced_plot');if(b){b.click();}",
+                  icon("play"), " 生成增强图表"
+                )
+              )
+            ),
+            bslib::card_body(
+              conditionalPanel(
+                condition = "output.enhanced_plot_generated",
+                uiOutput("enhanced_plot_ui")
+              ),
+              conditionalPanel(
+                condition = "!output.enhanced_plot_generated",
+                div(
+                  class = "empty-state-box",
+                  icon("circle-notch", class = "fa-3x mb-3 text-secondary"),
+                  h5("请设置参数并生成增强图表", class = "text-dark mb-1"),
+                  p("在左侧选择图类型、分组/筛选及配色参数后，点击「生成增强图表」即可在此预览与导出。", class = "mb-0")
+                )
+              )
+            )
+          )
+        )
+      ),
+      conditionalPanel(
+        condition = "!output.go_done && !output.kegg_done",
+        bslib::card(
+          bslib::card_body(
+            div(
+              class = "empty-state-box",
+              icon("circle-notch", class = "fa-3x mb-3 text-danger"),
+              h4("请先完成GO或KEGG富集分析", class = "text-danger mb-1"),
+              p("请先前往「2. 富集分析」页面运行 GO 或 KEGG 富集分析。", class = "mb-0")
+            )
+          )
+        )
       )
     )
-  )
+  ),
+
+  # 7. 更新日志
+  bslib::nav_panel(
+    title = "更新日志",
+    value = "changelog",
+    icon = icon("clock-rotate-left"),
+    div(
+      class = "workbench-page",
+      bslib::card(
+        bslib::card_header("版本更新日志"),
+        bslib::card_body(
+          div(
+            style = "padding: 10px 14px;",
+
+            h3("v1.5.3", style = "color: #3F6D68; border-bottom: 2px solid #568C87; padding-bottom: 10px;"),
+            h5("更新日期：2026年12月11日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("参照 DESeq2ShinyApp v1.4.0 升级为 bslib (Bootstrap 5) 现代科研宽屏工作台：采用暖米白与鼠尾草青配色体系、顶部导航栏与实时状态徽章"),
+              tags$li("重构分析与可视化页面为可折叠侧边栏 (layout_sidebar) 与分组手风琴参数面板 (accordion)，结果表格与画布卡片支持右下角一键全屏放大"),
+              tags$li("分析简报指标卡与摘要区域升级为 kpi-card 与状态提示条，底部固定轻量信息栏，交互模式下默认在系统浏览器宽屏打开"),
+              tags$li("完整保留所有已有输入输出 ID、富集统计逻辑、植物适用性过滤、增强绘图管线及 PDF/PNG/SVG 导出格式")
+            ),
+            br(),
+
+            h3("v1.5.2", style = "color: #3F6D68; border-bottom: 2px solid #568C87; padding-bottom: 10px;"),
+            h5("更新日期：2026年12月11日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("显式指定 colourpicker::colourInput()，修复同一 R 会话加载 shinyjs 后触发 colourInput() 遮蔽报错的隐患"),
+              tags$li("为表格筛选、下拉选择器、UI 组件、数据读写与富集调用补齐显式包命名空间前缀，降低多包同名函数冲突风险"),
+              tags$li("新增 v1.5.2 命名空间遮蔽回归测试；保留界面、配色、富集统计方法与输入输出格式")
+            ),
+            br(),
+
+            h3("v1.5.1", style = "color: #3F6D68; border-bottom: 2px solid #568C87; padding-bottom: 10px;"),
+            h5("更新日期：2026年10月11日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("注释数据库下拉框默认占满卡片宽度，长名称显示更清楚，并支持窄屏自适应"),
+              tags$li("修复数值分组-1被误识别为上调，并检查手动分组文件的方向冲突"),
+              tags$li("切换注释数据库时保留已导入基因及自动Up/Down分组，清空旧分析结果"),
+              tags$li("差异气泡图复用共享筛选结果，不再重复排序或强制截断Top N"),
+              tags$li("绘图失败或无数据时清空旧图，下载名称与成功生成的图形类型保持一致"),
+              tags$li("保留配色、富集统计方法及下载格式")
+            ),
+            br(),
+
+            h3("v1.5.0", style = "color: #3F6D68; border-bottom: 2px solid #568C87; padding-bottom: 10px;"),
+            h5("更新日期：2026年9月4日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("重建应用外壳，统一导航、卡片、操作按钮和状态反馈"),
+              tags$li("界面以16:9为默认设计基准，并支持窄屏响应式导航和参数面板"),
+              tags$li("基础版和增强版参数区支持收起，结果预览可获得更大工作空间"),
+              tags$li("图片预览按用户设置尺寸显示，大图支持上下左右滚动、鼠标和触控拖动"),
+              tags$li("增强版新增低饱和度配色1/2/3，并为不同方案配置差异化的上调/下调颜色；基迪奥风格保持不变"),
+              tags$li("保持v1.4.3的分析逻辑、结果统计、输入输出ID和下载格式不变")
+            ),
+            br(),
+
+            h3("v1.4.3", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2026年9月3日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("GO和KEGG富集分析合并为一个按钮，两项独立执行并保留成功结果"),
+              tags$li("分析简报升级为数据库、输入与差异基因比例、显著GO/KEGG构成、自动结论和分析警告"),
+              tags$li("新增Okabe–Ito、Lancet、JAMA和莫兰迪四套增强版配色"),
+              tags$li("Circos中心图例放大并增加行距，右侧分类和显著性图例整体垂直居中"),
+              tags$li("数据导入区明确支持直接上传带Gene_ID和Regulation的差异分析CSV"),
+              tags$li("简报生成纳入一键分析进度，改为数据库、输入、差异基因、显著GO/KEGG及过滤前后Class I统计"),
+              tags$li("基础版和增强版在合格条目不足Top N时显示实际绘图数量"),
+              tags$li("调整Circos计数轴端点标签，减少相邻扇区1000与1的重叠")
+            ),
+            br(),
+
+            h3("v1.4.2", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2026年9月2日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("基础版和增强版新增Times New Roman+宋体、Arial+宋体字体方案"),
+              tags$li("基础版新增字号控件，坐标轴与图例默认改为英文并取消坐标轴粗体"),
+              tags$li("修复改变图片宽高后增强图主图、底部标签框和图例错位"),
+              tags$li("增强分类图按实际图片尺寸和字体宽度换行，减少底部空白"),
+              tags$li("circos新增外圈条目、轨道数字、坐标刻度和图例四类字号控件"),
+              tags$li("KEGG新增默认开启的植物适用性智能过滤、排除原因明细及原始/植物适用结果双下载"),
+              tags$li("结果页、基础版和增强版的KEGG数据源全局同步，BRITE不可用时回退到名称规则并提示部分过滤"),
+              tags$li("修复增强版选择器与实际绘图条目不一致：取消条目后自动补位，所有增强图使用同一批通路ID"),
+              tags$li("提高基础图、增强分类图、差异气泡图和circos默认字号，并对高密度参数组合给出排版建议"),
+              tags$li("修复分类柱状图仅有上调或仅有下调时单根柱宽翻倍，固定保留Up/Down两个位置"),
+              tags$li("修复KEGG植物过滤默认状态不同步及Top 20过滤后不递补的问题"),
+              tags$li("增加已退役KEGG通路ID名称兼容，KO01058显示为Acridone alkaloid biosynthesis"),
+              tags$li("基础图默认标题改为英文，并修复增强版GO首次进入时选择器未就绪导致无数据可绘制"),
+              tags$li("KEGG分类柱状图仅显示Class II分类名称；切换到Circos、气泡图或GO分类图后恢复ID、名称和ID+名称选项"),
+              tags$li("Circos中心图例按完整边界精确居中，圆图区保持等比例，外侧图例使用独立区域并固定保留10 mm间距")
+            ),
+            br(),
+
+            h3("v1.4.1", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2026年9月1日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("基础版默认渐变色更新为低值#3498DB、高值#E74C3C"),
+              tags$li("修复KEGG基础版和增强版通路ID与名称显示，统一使用KOxxxxx格式"),
+              tags$li("新增跨平台中文字体自动检测与回退，修复PNG、PDF、SVG导出中文方框"),
+              tags$li("纯英文和数字统一使用Times New Roman；含中文的完整标题或标签整段使用自动检测到的中文字体"),
+              tags$li("标准差异分析CSV自动读取Gene_ID与Regulation作为锁定分组，自动分组存在时隐藏手动上传控件"),
+              tags$li("放大增强分类柱状图底部条目和大类标签，并优化换行与底部留白")
+            ),
+            br(),
+
+            h3("v1.4.0", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2026年6月30日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("新增结果可视化（增强版），提供GO/KEGG分类柱状图、富集分析circos图和富集差异气泡图"),
+              tags$li("增强版支持上调/下调分组文件，提供up/down模板下载，并支持csv、tsv、xls、xlsx上传"),
+              tags$li("增强版筛选改为可组合选项，默认qvalue < 0.05并显示Top 20"),
+              tags$li("增强版新增标签显示方式和显示条目/通路控件，可手动剔除不需要的条目"),
+              tags$li("GO/KEGG分类柱状图改为连续图框，BP/MF/CC或KEGG Class I显示在底部"),
+              tags$li("绘图和导出流程增加进度提示，并修复PDF下载设备兼容问题"),
+              tags$li("KEGG分类柱状图使用KEGG BRITE br08901的Class II分类，并按需从KEGG REST加载最新分类"),
+              tags$li("绘图配色更新为低饱和Nature风格配色")
+            ),
+            br(),
+
+            h3("v1.3.2", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2026年3月27日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("修复绘图模块阈值筛选逻辑：P值阈值改为按pvalue筛选，不再错误使用p.adjust"),
+              tags$li("增强绘图筛选兼容性：当qvalue缺失时自动回退使用p.adjust，减少误判“无可绘制数据”")
+            ),
+            br(),
+
+            h3("v1.3.1", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2026年3月27日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("修复GO富集分析在基因ID与注释库不匹配时只返回空结果的问题，新增重叠检查与明确提示"),
+              tags$li("选择注释数据库后显示该库部分序列ID示例，便于核对输入格式")
+            ),
+            br(),
+
+            h3("v1.3.0", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2026年3月27日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("将物种数据库配置从R脚本迁移至dataset.config"),
+              tags$li("分析时根据dataset.config动态读取元数据和OrgDb对象"),
+              tags$li("新增物种时仅需维护dataset.config即可生效")
+            ),
+            br(),
+
+            h3("v1.2.6", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2025年10月8日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("默认数据输出模式更改为数据框输入"),
+              tags$li("修复了偶尔出现的GO/KEGG结果出现NA导致报错的bug")
+            ),
+            br(),
+
+            h3("v1.2.5", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            h5("更新日期：2025年9月16日", style = "color: #6B655C; margin-bottom: 15px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li("添加了对岷江百合的支持"),
+              tags$li("改进了数据处理性能"),
+              tags$li("修复了已知bug")
+            ),
+            br(),
+
+            h3("历史版本", style = "color: #5C564E; border-bottom: 2px solid #D6D0C4; padding-bottom: 10px;"),
+            tags$ul(
+              style = "font-size: 15px; line-height: 1.8;",
+              tags$li(tags$strong("v1.2.1-v1.2.4"), " - 添加了KEGG富集分析功能，修复若干bug"),
+              tags$li(tags$strong("v1.1.0"), " - 添加了可视化参数自定义功能"),
+              tags$li(tags$strong("v1.0.0"), " - 初始测试版本发布")
+            ),
+            br(),
+
+            div(
+              class = "callout-tip mt-3",
+              h5("关于本平台", style = "color: #3F6D68; margin-top: 0;"),
+              p("本平台是基于R Shiny开发的GO/KEGG富集分析工具，旨在为非模式植物研究提供全自动的数据分析技术支撑。", style = "margin-bottom: 8px;"),
+              p(tags$strong("开发者："), "朱云涛", style = "margin-bottom: 4px;"),
+              p(tags$strong("单位："), "北京林业大学园林学院", style = "margin-bottom: 4px;"),
+              p(tags$strong("技术支持："), "yuntaozhu1997@gmail.com", style = "margin-bottom: 0;")
+            )
+          )
+        )
+      )
     )
+  ),
+
+  bslib::nav_spacer(),
+  bslib::nav_item(uiOutput("navbar_status"))
 )
 
 server <- function(input, output, session) {
   options(shiny.maxRequestSize = 100*1024^2)
 
-  observeEvent(input$fluent_nav, {
-    req(input$fluent_nav)
-    updateTabsetPanel(session, "main_tabs", selected = input$fluent_nav)
-  }, ignoreInit = TRUE)
+  # 顶部实时状态徽章
+  output$navbar_status <- renderUI({
+    gene_pill <- if (is.null(values$gene_ids) || length(values$gene_ids) == 0) {
+      span(class = "status-pill", "未导入基因")
+    } else {
+      span(class = "status-pill status-pill-teal", paste0("● ", format(length(values$gene_ids), big.mark = ","), " 个基因"))
+    }
+
+    group_pills <- if (is.null(values$auto_group_mapping)) {
+      NULL
+    } else {
+      n_up <- sum(values$auto_group_mapping$group == "Up-regulated", na.rm = TRUE)
+      n_down <- sum(values$auto_group_mapping$group == "Down-regulated", na.rm = TRUE)
+      tagList(
+        span(class = "status-pill status-pill-up", paste0("↑ ", format(n_up, big.mark = ","))),
+        span(class = "status-pill status-pill-down", paste0("↓ ", format(n_down, big.mark = ",")))
+      )
+    }
+
+    go_pill <- if (is.null(values$go_result)) {
+      NULL
+    } else {
+      span(class = "status-pill status-pill-teal", paste0("GO ", format(nrow(values$go_result), big.mark = ",")))
+    }
+
+    kegg_pill <- if (is.null(values$kegg_result)) {
+      NULL
+    } else {
+      span(class = "status-pill status-pill-teal", paste0("KEGG ", format(nrow(values$kegg_result), big.mark = ",")))
+    }
+
+    div(class = "d-flex flex-wrap align-items-center gap-2", gene_pill, group_pills, go_pill, kegg_pill)
+  })
+
+  output$basic_plot_header_badge <- renderUI({
+    req(values$current_plot, values$current_plot_meta)
+    span(
+      class = "status-pill status-pill-teal",
+      paste0(toupper(values$current_plot_meta$analysis_type), " · ", values$current_plot_meta$chart_type)
+    )
+  })
+
+  output$enhanced_plot_header_badge <- renderUI({
+    req(values$current_enhanced_plot)
+    plot_label <- switch(
+      values$current_enhanced_plot$plot_type %||% "",
+      category_bar = "分类柱状图",
+      circos = "Circos图",
+      difference_bubble = "差异气泡图",
+      values$current_enhanced_plot$plot_type %||% ""
+    )
+    span(
+      class = "status-pill status-pill-teal",
+      paste0(toupper(values$current_enhanced_plot$data_type %||% ""), " · ", plot_label)
+    )
+  })
 
   values <- reactiveValues(
     gene_ids = NULL,
@@ -4279,14 +4873,15 @@ server <- function(input, output, session) {
     go_status <- values$analysis_status$go %||% "idle"
     kegg_status <- values$analysis_status$kegg %||% "idle"
     badge <- function(type, status) {
-      color <- switch(status, success = "#2e7d32", running = "#1976d2", empty = "#b26a00", blocked = "#b26a00", failed = "#c62828", "#666")
+      color <- switch(status, success = "#568C87", running = "#3F6D68", empty = "#C27803", blocked = "#C27803", failed = "#D95F18", "#6B655C")
+      bg <- switch(status, success = "#EBF3F2", running = "#EBF3F2", empty = "#FAF1DF", blocked = "#FAF1DF", failed = "#FBEAE8", "#F2EFE7")
       detail <- values$analysis_messages[[tolower(type)]]
       div(
         tags$strong(paste0(status_label(type, status), if (!is.null(detail)) paste0("：", detail) else "")),
-        style = paste0("padding:9px 12px; border-left:4px solid ", color, "; background:#fff; margin-bottom:8px;")
+        style = paste0("padding:0.6rem 0.75rem; border:1px solid #E2DDD3; border-left:4px solid ", color, "; border-radius:0.5rem; background:", bg, "; font-size:12.5px; color:#2C2A26;")
       )
     }
-    fluidRow(column(6, badge("GO", go_status)), column(6, badge("KEGG", kegg_status)))
+    div(class = "d-flex flex-column gap-2", badge("GO", go_status), badge("KEGG", kegg_status))
   })
 
   run_go_enrichment <- function(gene_ids, species) {
@@ -4568,6 +5163,7 @@ server <- function(input, output, session) {
     values$analysis_metrics <- list()
     values$analysis_messages <- list(go = NULL, kegg = NULL)
     values$analysis_report <- NULL
+    tryCatch(session$sendCustomMessage("toggleRunBtn", list(disabled = TRUE)), error = function(e) NULL)
 
     tryCatch({
       withProgress(message = "正在运行GO和KEGG富集分析...", value = 0, {
@@ -4615,6 +5211,7 @@ server <- function(input, output, session) {
       })
     }, finally = {
       values$analysis_running <- FALSE
+      tryCatch(session$sendCustomMessage("toggleRunBtn", list(disabled = FALSE)), error = function(e) NULL)
     })
 
     completed <- c(
@@ -4625,21 +5222,23 @@ server <- function(input, output, session) {
     showNotification(paste(completed, collapse = "；"), type = notification_type, duration = 8)
   })
 
-  metric_card <- function(title, value, note = NULL, color = "#3c8dbc") {
+  metric_card <- function(title, value, note = NULL, accent = "#568C87", value_color = "#2C2A26") {
     div(
-      div(title, style = "font-size:12px; color:#666;"),
-      div(value, style = paste0("font-size:24px; font-weight:bold; color:", color, "; line-height:1.25;")),
-      if (!is.null(note)) div(note, style = "font-size:12px; color:#777; margin-top:3px;"),
-      style = "background:#fff; border-top:3px solid #d9e4ec; padding:10px 12px; min-height:92px; margin-bottom:12px;"
+      class = "kpi-card",
+      style = paste0("border-top: 3px solid ", accent, "; height: 100%;"),
+      div(class = "kpi-label", title),
+      div(class = "kpi-value", style = paste0("color:", value_color, ";"), value),
+      if (!is.null(note)) div(class = "kpi-note", note)
     )
   }
 
   report_distribution_ui <- function(title, distribution, label_column) {
     if (is.null(distribution) || nrow(distribution) == 0) {
       return(div(
-        tags$strong(title),
-        p("无显著条目", style = "color:#777; margin:6px 0 0 0;"),
-        style = "background:#fff; border:1px solid #e2e7eb; padding:10px 12px; margin-bottom:12px;"
+        class = "kpi-card",
+        style = "height: 100%;",
+        tags$strong(title, style = "color:#2C2A26;"),
+        p("无显著条目", style = "color:#6B655C; margin:6px 0 0 0; font-size:13px;")
       ))
     }
     rows <- lapply(seq_len(nrow(distribution)), function(i) {
@@ -4650,14 +5249,19 @@ server <- function(input, output, session) {
       )
     })
     div(
-      tags$strong(title),
+      class = "kpi-card",
+      style = "height: 100%;",
+      tags$strong(title, style = "color:#2C2A26;"),
       tags$table(
-        class = "table table-condensed",
-        style = "margin:7px 0 0 0; background:#fff;",
-        tags$thead(tags$tr(tags$th("分类"), tags$th("数量", style = "text-align:right;"), tags$th("占比", style = "text-align:right;"))),
+        class = "table table-sm mb-0 mt-2",
+        style = "background:#FAF8F4; font-size:13px;",
+        tags$thead(tags$tr(
+          tags$th("分类", style = "background:#EFECE4; color:#2C2A26;"),
+          tags$th("数量", style = "background:#EFECE4; color:#2C2A26; text-align:right;"),
+          tags$th("占比", style = "background:#EFECE4; color:#2C2A26; text-align:right;")
+        )),
         tags$tbody(rows)
-      ),
-      style = "background:#fff; border:1px solid #e2e7eb; padding:10px 12px; margin-bottom:12px;"
+      )
     )
   }
 
@@ -4666,49 +5270,63 @@ server <- function(input, output, session) {
     if (is.null(report)) {
       return(div(
         if (isTRUE(values$analysis_running)) "正在生成分析结果与简报，请稍候……" else "运行GO和KEGG富集分析后生成简报。",
-        style = "color:#777; padding:8px 0;"
+        style = "color:#6B655C; padding:8px 0;"
       ))
     }
     if (!is.null(report$report_error)) {
-      return(div(report$report_error, style = "color:#c62828; padding:8px 0;"))
+      return(div(report$report_error, class = "callout-warn"))
     }
     deg_note <- if (isTRUE(report$direction_available)) {
       paste0("Up ", format(report$up, big.mark = ","), " / Down ", format(report$down, big.mark = ","))
     } else {
       "未提供Regulation/NS背景，全部输入基因作为分析基因集"
     }
-    tagList(
-      fluidRow(
-        column(4, metric_card("数据库基因总数", if (is.finite(report$database_total)) format(report$database_total, big.mark = ",") else "—", "当前注释数据库中的唯一基因")),
-        column(4, metric_card("输入基因", format(report$input_total, big.mark = ","), paste0("占数据库基因总数 ", format_report_percent(report$input_database_percent)))),
-        column(4, metric_card("差异基因", format(report$deg_total, big.mark = ","), paste0("占输入基因 ", format_report_percent(report$deg_input_percent), "；", deg_note), "#7b5b9e"))
+    div(
+      class = "d-flex flex-column gap-3",
+      bslib::layout_columns(
+        col_widths = c(4, 4, 4),
+        metric_card("数据库基因总数", if (is.finite(report$database_total)) format(report$database_total, big.mark = ",") else "—", "当前注释数据库中的唯一基因", "#568C87", "#2C2A26"),
+        metric_card("输入基因", format(report$input_total, big.mark = ","), paste0("占数据库基因总数 ", format_report_percent(report$input_database_percent)), "#568C87", "#3F6D68"),
+        metric_card("差异基因", format(report$deg_total, big.mark = ","), paste0("占输入基因 ", format_report_percent(report$deg_input_percent), "；", deg_note), "#616C8C", "#616C8C")
       ),
-      fluidRow(
-        column(4, metric_card("GO显著富集条目", format(report$go_sig, big.mark = ","), "p.adjust ≤ 0.05")),
-        column(4, metric_card("KEGG显著富集通路", format(report$kegg_sig, big.mark = ","), "植物过滤前；p.adjust ≤ 0.05")),
-        column(4, metric_card("植物过滤后显著通路", format(report$kegg_filtered_sig, big.mark = ","), "p.adjust ≤ 0.05", "#2e7d32"))
+      bslib::layout_columns(
+        col_widths = c(4, 4, 4),
+        metric_card("GO显著富集条目", format(report$go_sig, big.mark = ","), "p.adjust ≤ 0.05", "#568C87", "#3F6D68"),
+        metric_card("KEGG显著富集通路", format(report$kegg_sig, big.mark = ","), "植物过滤前；p.adjust ≤ 0.05", "#616C8C", "#2C2A26"),
+        metric_card("植物过滤后显著通路", format(report$kegg_filtered_sig, big.mark = ","), "p.adjust ≤ 0.05", "#568C87", "#3F6D68")
       ),
-      fluidRow(
-        column(6, report_distribution_ui("GO显著条目构成", report$go_distribution, "Ontology")),
-        column(6, div(
-          tags$strong("KEGG植物适用性过滤摘要"),
+      bslib::layout_columns(
+        col_widths = c(6, 6),
+        report_distribution_ui("GO显著条目构成", report$go_distribution, "Ontology"),
+        div(
+          class = "kpi-card",
+          style = "height: 100%;",
+          tags$strong("KEGG植物适用性过滤摘要", style = "color:#2C2A26;"),
           p(
             paste0(
               "全部富集结果：原始 ", format(report$kegg_raw_total, big.mark = ","),
               "；植物适用 ", format(report$kegg_plant_total, big.mark = ","),
               "；智能排除 ", format(report$kegg_excluded_total, big.mark = ","), "。"
             ),
-            style = "margin:7px 0 0 0;"
-          ),
-          style = "background:#fff; border:1px solid #e2e7eb; padding:10px 12px; margin-bottom:12px; min-height:100px;"
-        ))
+            style = "margin:8px 0 0 0; font-size:13.5px; color:#2C2A26;"
+          )
+        )
       ),
-      fluidRow(
-        column(6, report_distribution_ui("KEGG显著通路Class I（过滤前）", report$kegg_raw_distribution, "ClassI")),
-        column(6, report_distribution_ui("KEGG显著通路Class I（过滤后）", report$kegg_filtered_distribution, "ClassI"))
+      bslib::layout_columns(
+        col_widths = c(6, 6),
+        report_distribution_ui("KEGG显著通路Class I（过滤前）", report$kegg_raw_distribution, "ClassI"),
+        report_distribution_ui("KEGG显著通路Class I（过滤后）", report$kegg_filtered_distribution, "ClassI")
       ),
-      div(tags$strong("自动结论"), p(report$conclusion, style = "margin:6px 0 0 0; line-height:1.75;"), style = "background:#eef7ee; border-left:4px solid #43a047; padding:10px 12px; margin-top:4px;"),
-      if (length(report$warnings) > 0) div(tags$strong("质量警告"), tags$ul(lapply(report$warnings, tags$li)), style = "background:#fff8e6; border-left:4px solid #e0a126; padding:10px 12px; margin-top:10px;")
+      div(
+        class = "callout-tip",
+        tags$strong("自动结论", class = "d-block mb-1"),
+        p(report$conclusion, class = "mb-0", style = "line-height:1.75;")
+      ),
+      if (length(report$warnings) > 0) div(
+        class = "callout-warn",
+        tags$strong("质量警告", class = "d-block mb-1"),
+        tags$ul(class = "mb-0 ps-3", lapply(report$warnings, tags$li))
+      )
     )
   })
   
@@ -4793,15 +5411,15 @@ server <- function(input, output, session) {
     }
     if (compact) {
       div(
+        class = "callout-muted mb-2",
         paste0("植物适用结果：", kept, "；智能排除：", excluded, "。"),
-        tags$span(metadata_note, style = "color:#777;"),
-        style = "font-size:12px; margin-top:-6px; margin-bottom:8px;"
+        tags$span(metadata_note, style = "color:#6B655C;")
       )
     } else {
       div(
+        class = "callout-tip mb-2",
         paste0("原始通路：", nrow(state$raw), "；植物适用：", kept, "；智能排除：", excluded, "。 "),
-        tags$span(metadata_note, style = "color:#777;"),
-        style = "background:#f7fbff; border-left:4px solid #5c8eb8; padding:8px 10px; margin-bottom:12px;"
+        tags$span(metadata_note, style = "color:#5C564E;")
       )
     }
   }
@@ -5630,5 +6248,10 @@ server <- function(input, output, session) {
   )
 }
 
-# 运行应用
-shinyApp(ui = ui, server = server)
+# 运行应用（交互模式默认在系统浏览器中宽屏打开，命令行或无头测试保持默认不弹窗）
+app_options <- if (interactive() && !identical(Sys.getenv("SHINY_NO_BROWSER"), "1")) {
+  list(launch.browser = utils::browseURL)
+} else {
+  list()
+}
+shinyApp(ui = ui, server = server, options = app_options)

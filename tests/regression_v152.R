@@ -5,7 +5,7 @@ suppressPackageStartupMessages({
   library(dplyr)
   library(colourpicker)
   library(shinyWidgets)
-  library(shiny.fluent)
+  library(bslib)
   library(DT)
 })
 
@@ -27,7 +27,10 @@ target_bare_fns <- c(
   "colourInput", "updateColourInput",
   "pickerInput", "updatePickerInput",
   "filter",
-  "IconButton", "DefaultButton", "PrimaryButton", "Text", "Stack", "Nav",
+  "bs_theme", "page_navbar", "navbar_options", "nav_panel",
+  "nav_spacer", "nav_item", "layout_columns", "layout_sidebar",
+  "sidebar", "card", "card_header", "card_body",
+  "accordion", "accordion_panel",
   "read_csv", "read_tsv", "write_csv", "read_excel",
   "enrichGO", "enricher", "keytypes"
 )
@@ -69,18 +72,17 @@ ui_env$colourInput <- function(...) stop("colourInput() has been moved to the 'c
 ui_env$updateColourInput <- function(...) stop("masked updateColourInput")
 ui_env$pickerInput <- function(...) stop("masked pickerInput")
 ui_env$updatePickerInput <- function(...) stop("masked updatePickerInput")
-ui_env$Text <- function(...) stop("masked Text")
-ui_env$Stack <- function(...) stop("masked Stack")
-ui_env$Nav <- function(...) stop("masked Nav")
-ui_env$IconButton <- function(...) stop("masked IconButton")
-ui_env$DefaultButton <- function(...) stop("masked DefaultButton")
-ui_env$PrimaryButton <- function(...) stop("masked PrimaryButton")
+ui_env$card <- function(...) stop("masked bslib::card")
+ui_env$sidebar <- function(...) stop("masked bslib::sidebar")
+ui_env$nav_panel <- function(...) stop("masked bslib::nav_panel")
+ui_env$accordion <- function(...) stop("masked bslib::accordion")
 ui_env$species_choices <- c("Example species" = "org.Example.eg.db")
 ui_env$default_species <- "org.Example.eg.db"
 
 needed_ui_syms <- c(
+  "APP_VERSION", "CLUSTERPROFILER_VERSION",
   "%||%", "nature_palette", "enhanced_palette_registry", "enhanced_palette_choices",
-  "fluent_card", "fluent_nav", "fluent_theme", "ui"
+  "app_theme", "ui"
 )
 for (sym in needed_ui_syms) {
   matches <- Filter(function(x) is_assignment(x, sym), as.list(expressions))
@@ -144,19 +146,14 @@ check(inherits(go_widget, "datatables") && nrow(go_widget$x$data) == 2L,
 check(inherits(kegg_widget, "datatables") && nrow(kegg_widget$x$data) == 2L,
       "kegg_table uses dplyr::filter cleanly under stats/poison filter masking")
 
-# 4. Version consistency across app, changelog, and README.
+# 4. Historical v1.5.2 changelog presence across app, changelog, and README.
 app_text <- paste(readLines("富集分析ShinyApp.r", encoding = "UTF-8", warn = FALSE), collapse = "\n")
 log_text <- paste(readLines("update_log.md", encoding = "UTF-8", warn = FALSE), collapse = "\n")
 readme_text <- paste(readLines("README.md", encoding = "UTF-8", warn = FALSE), collapse = "\n")
 
-check(grepl("# version 1.5.2", app_text, fixed = TRUE) &&
-      grepl("富集分析平台 v1.5.2", app_text, fixed = TRUE) &&
-      grepl('class = "fluent-version", "v1.5.2"', app_text, fixed = TRUE) &&
-      grepl('h3("v1.5.2"', app_text, fixed = TRUE) &&
-      grepl("版本：1.5.2", app_text, fixed = TRUE),
-      "app metadata and changelog show v1.5.2")
-check(grepl("## v1.5.2", log_text, fixed = TRUE) &&
-      grepl("v1.5.2", readme_text, fixed = TRUE),
-      "update_log.md and README.md reference v1.5.2")
+check(grepl('h3("v1.5.2"', app_text, fixed = TRUE) &&
+      grepl("## v1.5.2", log_text, fixed = TRUE) &&
+      grepl("regression_v152.R", readme_text, fixed = TRUE),
+      "v1.5.2 changelog and regression references preserved")
 
 cat("All", checks, "v1.5.2 regression checks passed.\n")

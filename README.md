@@ -2,9 +2,9 @@
 
 R Shiny application for GO/KEGG enrichment analysis and publication-style visualization, with support for custom OrgDb annotation packages commonly used in non-model species projects.
 
-Current version: **v1.5.2** (2026-12-11).
+Current version: **v1.5.3** (2026-12-11).
 
-This release hardens package namespace resolution by explicitly qualifying `colourpicker::colourInput()`, `dplyr::filter()`, `shinyWidgets`, `shiny.fluent`, `readr`, `readxl`, `AnnotationDbi`, and `clusterProfiler` calls to prevent cross-package masking errors (such as `shinyjs::colourInput()` shadowing in shared R sessions), and adds namespace-masking regression tests. See [the changelog](update_log.md) for details.
+This release upgrades the UI to a `bslib` (Bootstrap 5) modern research workbench matching `DESeq2ShinyApp v1.4.0` (warm parchment & sage-teal theme, top navbar with live status pills, collapsible sidebars and parameter accordions, full-screen cards, KPI cards, and slim footer) while preserving all enrichment logic, plotting pipelines, input/output IDs, and export formats. See [the changelog](update_log.md) for details.
 
 ## Gallery
 
@@ -30,7 +30,7 @@ This release hardens package namespace resolution by explicitly qualifying `colo
 - Searchable term/pathway inclusion control for hiding unwanted results.
 - Multiple Nature-style palettes plus three low-saturation palettes, Okabe–Ito, Lancet, JAMA, Morandi, and a reference-style palette.
 - PDF, PNG, and SVG export with progress feedback during rendering.
-- Modern Fluent UI shell with responsive navigation and collapsible visualization settings.
+- Modern `bslib` (Bootstrap 5) research workbench UI with responsive top navigation, live status pills, collapsible parameter sidebars/accordions, and full-screen cards.
 - Full-width annotation database selector with responsive long-name display.
 - Full-size plot previews with two-dimensional scrolling and mouse/touch drag panning.
 
@@ -47,7 +47,7 @@ cp dataset.config.example dataset.config
 
 ```r
 install.packages(c(
-  "shiny", "shiny.fluent", "shinyWidgets", "DT", "plotly",
+  "shiny", "bslib", "shinyWidgets", "DT", "plotly",
   "ggplot2", "dplyr", "readr", "readxl", "stringr", "jsonlite",
   "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork", "systemfonts",
   "sysfonts", "showtext"
@@ -70,6 +70,7 @@ Logic regression tests (no private database configuration required):
 ```bash
 Rscript tests/regression_v151.R
 Rscript tests/regression_v152.R
+Rscript tests/regression_v153.R
 ```
 
 ## Dataset Configuration
@@ -192,7 +193,7 @@ Please add a license file before distributing this repository publicly.
 
 这是一个用于 GO/KEGG 富集分析和自动绘图的 R Shiny App，支持本地自定义 OrgDb 注释包，适合非模式物种转录组、基因组和功能注释项目。
 
-当前版本：**v1.5.2**（2026-12-11）。本版显式指定 `colourpicker::colourInput()`、`dplyr::filter()` 及 `shinyWidgets`、`shiny.fluent`、`readr`、`readxl`、`AnnotationDbi`、`clusterProfiler` 等包命名空间前缀，避免同一 R 会话加载 `shinyjs` 等包时产生函数遮蔽报错，并补充命名空间遮蔽回归测试。详细变更见[更新日志](update_log.md)。
+当前版本：**v1.5.3**（2026-12-11）。本版参照 `DESeq2ShinyApp v1.4.0` 将界面升级为 `bslib`（Bootstrap 5）现代科研宽屏工作台（暖米白与鼠尾草青配色、顶部导航与实时状态徽章、可折叠侧边栏与手风琴参数区、全屏卡片、KPI 指标卡及固定轻量底栏），完整保留所有分析逻辑、绘图管线与输入输出 ID。详细变更见[更新日志](update_log.md)。
 
 ## 图形示例
 
@@ -217,7 +218,7 @@ Please add a license file before distributing this repository publicly.
 - 支持在绘图前搜索并剔除不想展示的条目或通路。
 - 提供多套Nature风格、3套低饱和度配色、Okabe–Ito、Lancet、JAMA、莫兰迪和参考图风格配色。
 - 支持 PDF、PNG、SVG 导出，并在绘图和导出时显示进度。
-- 使用 Fluent UI 现代化界面，支持响应式导航和可收起的可视化参数区。
+- 使用 `bslib` (Bootstrap 5) 现代科研宽屏工作台界面，支持顶部导航、实时状态徽章、可收起侧边栏/手风琴参数区及卡片一键全屏。
 - 注释数据库下拉框占满所在卡片宽度，长名称可读，并支持窄屏自适应。
 - 大尺寸图片预览支持水平、垂直滚动以及鼠标或触控拖动。
 
@@ -234,7 +235,7 @@ cp dataset.config.example dataset.config
 
 ```r
 install.packages(c(
-  "shiny", "shiny.fluent", "shinyWidgets", "DT", "plotly",
+  "shiny", "bslib", "shinyWidgets", "DT", "plotly",
   "ggplot2", "dplyr", "readr", "readxl", "stringr", "jsonlite",
   "RColorBrewer", "colourpicker", "circlize", "gtable", "patchwork", "systemfonts",
   "sysfonts", "showtext"
@@ -257,6 +258,7 @@ shiny::runApp("富集分析ShinyApp.r")
 ```bash
 Rscript tests/regression_v151.R
 Rscript tests/regression_v152.R
+Rscript tests/regression_v153.R
 ```
 
 ## 数据库配置

@@ -1,5 +1,11 @@
 # EnrichmentAnalysis 更新日志
 
+## v1.5.3 (2026-12-11)
+- 参照 `DESeq2ShinyApp v1.4.0` 升级为 `bslib`（Bootstrap 5）现代科研宽屏工作台 UI：采用暖米白（`#F5F2EB`）与鼠尾草青（`#568C87`）主题配色、顶部导航栏、实时状态徽章与底部固定轻量信息栏。
+- 重构「富集分析」「GO结果」「KEGG结果」「基础可视化」「增强可视化」为 `bslib::layout_sidebar` 可折叠侧边栏 + `bslib::accordion` 手风琴参数面板，结果表与图形预览卡片支持右下角一键全屏放大。
+- 分析简报与提示区块统一升级为 `.kpi-card`、`.callout-tip`、`.callout-warn` 与 `.callout-muted` 视觉组件，交互模式下默认调用系统浏览器宽屏打开。
+- 完整保留所有已有输入输出 ID、富集分析与过滤逻辑、增强可视化渲染管线及 PDF/PNG/SVG 导出格式，并补充 `tests/regression_v153.R` 回归验证。
+
 ## v1.5.2 (2026-12-11)
 - 显式指定 `colourpicker::colourInput()`，防止同一 R 会话（如 RStudio 或共享 R 进程）中先加载 `shinyjs` 或后加载遮蔽函数后触发 `colourInput() has been moved to the 'colourpicker' package.` 报错。
 - 为高冲突或非基础包函数补齐显式命名空间前缀：`dplyr::filter`、`shinyWidgets::pickerInput`、`shinyWidgets::updatePickerInput`、`shiny.fluent::IconButton` / `DefaultButton` / `PrimaryButton` / `Text` / `Stack` / `Nav`、`readr::read_csv` / `read_tsv` / `write_csv`、`readxl::read_excel`、`AnnotationDbi::keytypes`、`clusterProfiler::enrichGO` / `enricher`。
