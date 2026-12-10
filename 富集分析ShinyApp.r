@@ -1,6 +1,6 @@
 # 富集分析自助分析平台
-# version 1.5.1
-# last update: 2026/10/11
+# version 1.5.2
+# last update: 2026/12/11
 # Author: Yuntao Zhu
 # 作者：朱云涛
 # 物种包设置文件：~/Rscripts/EnrichmentAnalysis/dataset.config
@@ -2898,7 +2898,7 @@ fluent_card <- function(..., title = NULL, status = NULL, solidHeader = FALSE, w
   )
   header_actions <- NULL
   if (is_settings) {
-    header_actions <- IconButton(
+    header_actions <- shiny.fluent::IconButton(
       iconProps = list(iconName = "ChevronLeft"),
       title = "收起参数",
       ariaLabel = "收起参数",
@@ -2906,12 +2906,12 @@ fluent_card <- function(..., title = NULL, status = NULL, solidHeader = FALSE, w
     )
   } else if (is_preview) {
     header_actions <- tagList(
-      DefaultButton(
+      shiny.fluent::DefaultButton(
         text = "参数设置",
         iconProps = list(iconName = "Settings"),
         onClick = shiny.fluent::JS("function(e){e.currentTarget.closest('.row').classList.remove('settings-collapsed');}")
       ),
-      PrimaryButton(
+      shiny.fluent::PrimaryButton(
         text = "生成图表",
         iconProps = list(iconName = "Play"),
         onClick = shiny.fluent::JS(paste0(
@@ -2925,8 +2925,8 @@ fluent_card <- function(..., title = NULL, status = NULL, solidHeader = FALSE, w
     class = card_class,
     div(
       class = "fluent-card-header",
-      Text(variant = "large", title %||% ""),
-      Stack(
+      shiny.fluent::Text(variant = "large", title %||% ""),
+      shiny.fluent::Stack(
         horizontal = TRUE,
         verticalAlign = "center",
         tokens = list(childrenGap = 8),
@@ -2938,7 +2938,7 @@ fluent_card <- function(..., title = NULL, status = NULL, solidHeader = FALSE, w
   )
 }
 
-fluent_nav <- Nav(
+fluent_nav <- shiny.fluent::Nav(
   groups = list(list(links = list(
     list(name = "数据导入", key = "data_import", url = "#data_import", icon = "CloudUpload"),
     list(name = "富集分析", key = "enrichment", url = "#enrichment", icon = "Processing"),
@@ -2972,7 +2972,7 @@ fluent_theme <- list(
 ui <- bootstrapPage(
   tags$head(
     tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
-    tags$title("富集分析平台 v1.5.1"),
+    tags$title("富集分析平台 v1.5.2"),
     tags$link(rel = "icon", href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230078d4'/><path d='M9 17h14M16 10v14' stroke='white' stroke-width='3'/></svg>"),
     tags$style(HTML("
       :root { --nav-width: 232px; --header-height: 56px; --page-gap: 18px; }
@@ -3046,7 +3046,7 @@ ui <- bootstrapPage(
         tags$button(type = "button", class = "fluent-nav-toggle", title = "展开或收起导航", onclick = "var s=document.getElementById('fluent-app-shell');if(window.innerWidth<=1300){s.classList.toggle('nav-open');}else{s.classList.toggle('nav-collapsed');}", "☰"),
         div(class = "fluent-brand", "GO/KEGG 富集分析平台"),
         div(id = "fluent-page-title", class = "fluent-page-title", "数据导入"),
-        div(class = "fluent-version", "v1.5.1")
+        div(class = "fluent-version", "v1.5.2")
       ),
       tags$aside(class = "fluent-sidebar", fluent_nav),
       tags$main(
@@ -3276,6 +3276,16 @@ ui <- bootstrapPage(
             
             div(
               style = "padding: 20px;",
+
+              h3("v1.5.2", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
+              h5("更新日期：2026年12月11日", style = "color: #666; margin-bottom: 15px;"),
+              tags$ul(
+                style = "font-size: 15px; line-height: 1.8;",
+                tags$li("显式指定 colourpicker::colourInput()，修复同一 R 会话加载 shinyjs 后触发 colourInput() 遮蔽报错的隐患"),
+                tags$li("为表格筛选、下拉选择器、Fluent UI 组件、数据读写与富集调用补齐显式包命名空间前缀，降低多包同名函数冲突风险"),
+                tags$li("新增 v1.5.2 命名空间遮蔽回归测试；保留界面、配色、富集统计方法与输入输出格式")
+              ),
+              br(),
 
               h3("v1.5.1", style = "color: #0078d4; border-bottom: 2px solid #0078d4; padding-bottom: 10px;"),
               h5("更新日期：2026年10月11日", style = "color: #666; margin-bottom: 15px;"),
@@ -3527,8 +3537,8 @@ ui <- bootstrapPage(
               
               h5("颜色设置"),
               fluidRow(
-                column(6, colourInput("low_color", "低值颜色：", value = "#3498DB")),
-                column(6, colourInput("high_color", "高值颜色：", value = "#E74C3C"))
+                column(6, colourpicker::colourInput("low_color", "低值颜色：", value = "#3498DB")),
+                column(6, colourpicker::colourInput("high_color", "高值颜色：", value = "#E74C3C"))
               ),
               
               h5("字体设置"),
@@ -3754,7 +3764,7 @@ ui <- bootstrapPage(
                            choices = list("按所选显著性指标排序" = "metric", "按基因数量排序" = "count"),
                            selected = "metric")
               ),
-              pickerInput(
+              shinyWidgets::pickerInput(
                 "enhanced_keep_terms", "显示条目/通路（分类柱状图中作为Class II汇总输入）：",
                 choices = NULL,
                 selected = NULL,
@@ -3840,7 +3850,7 @@ ui <- bootstrapPage(
       div(
         style = "max-width: 1200px; margin: 0 auto;",
         h5("GO/KEGG富集分析平台", style = "margin-bottom: 10px; color: #323130;"),
-        p("版本：1.5.1  | 日期：2026/10/11"),
+        p("版本：1.5.2  | 日期：2026/12/11"),
         p("作者：朱云涛 | 北京林业大学园林学院")
       )
     )
@@ -4006,7 +4016,7 @@ server <- function(input, output, session) {
   }
 
   resolve_go_keytype <- function(orgdb) {
-    available_keytypes <- keytypes(orgdb)
+    available_keytypes <- AnnotationDbi::keytypes(orgdb)
     preferred_keytypes <- c("GID", "GENEID", "SYMBOL", "ENSEMBL", "ENTREZID")
     matched <- preferred_keytypes[preferred_keytypes %in% available_keytypes]
     if (length(matched) > 0) {
@@ -4088,11 +4098,11 @@ server <- function(input, output, session) {
         file_ext <- tools::file_ext(input$gene_file$datapath)
         
         if (file_ext %in% c("csv", "txt")) {
-          df <- read_csv(input$gene_file$datapath, show_col_types = FALSE)
+          df <- readr::read_csv(input$gene_file$datapath, show_col_types = FALSE)
         } else if (file_ext == "tsv") {
-          df <- read_tsv(input$gene_file$datapath, show_col_types = FALSE)
+          df <- readr::read_tsv(input$gene_file$datapath, show_col_types = FALSE)
         } else if (file_ext %in% c("xls", "xlsx")) {
-          df <- read_excel(input$gene_file$datapath)
+          df <- readxl::read_excel(input$gene_file$datapath)
         } else {
           df <- read.delim(input$gene_file$datapath, sep = "\t")
         }
@@ -4292,7 +4302,7 @@ server <- function(input, output, session) {
     if (background_fraction >= 0.95) {
       return(list(status = "blocked", result = NULL, metrics = metrics, message = paste0("输入覆盖GO背景", round(background_fraction * 100, 1), "%；请仅输入显著Up/Down基因")))
     }
-    result <- enrichGO(
+    result <- clusterProfiler::enrichGO(
       gene = overlap_ids, OrgDb = orgdb, keyType = anno_info$keytype,
       universe = anno_info$ids, ont = "ALL", pAdjustMethod = "BH",
       pvalueCutoff = 1, qvalueCutoff = 1
@@ -4350,7 +4360,7 @@ server <- function(input, output, session) {
     if (background_fraction >= 0.95) {
       return(list(status = "blocked", result = NULL, metrics = metrics, message = paste0("输入覆盖KEGG背景", round(background_fraction * 100, 1), "%；请仅输入显著Up/Down基因")))
     }
-    result <- enricher(
+    result <- clusterProfiler::enricher(
       gene = overlap_ids, TERM2GENE = term2gene, pAdjustMethod = "BH",
       pvalueCutoff = 1, qvalueCutoff = 1
     )
@@ -4835,7 +4845,7 @@ server <- function(input, output, session) {
     # 应用筛选条件
     if (input$go_filter) {
       df <- df %>%
-        filter(pvalue <= input$go_pval_filter, qvalue <= input$go_qval_filter)
+        dplyr::filter(pvalue <= input$go_pval_filter, qvalue <= input$go_qval_filter)
     }
     
     if (nrow(df) > 0) {
@@ -4856,7 +4866,7 @@ server <- function(input, output, session) {
     # 应用筛选条件
     if (input$kegg_filter) {
       df <- df %>%
-        filter(pvalue <= input$kegg_pval_filter, qvalue <= input$kegg_qval_filter)
+        dplyr::filter(pvalue <= input$kegg_pval_filter, qvalue <= input$kegg_qval_filter)
     }
     
     if (nrow(df) > 0) {
@@ -4888,7 +4898,7 @@ server <- function(input, output, session) {
       paste("GO_enrichment_", timestamp, ".csv", sep = "")
     },
     content = function(file) {
-      write_csv(values$go_result, file)
+      readr::write_csv(values$go_result, file)
     }
   )
   
@@ -4899,7 +4909,7 @@ server <- function(input, output, session) {
       paste("KEGG_enrichment_", timestamp, ".csv", sep = "")
     },
     content = function(file) {
-      write_csv(values$kegg_result, file)
+      readr::write_csv(values$kegg_result, file)
     }
   )
 
@@ -4909,7 +4919,7 @@ server <- function(input, output, session) {
       paste0("KEGG_enrichment_plant_filtered_", timestamp, ".csv")
     },
     content = function(file) {
-      write_csv(kegg_plant_state()$filtered, file)
+      readr::write_csv(kegg_plant_state()$filtered, file)
     }
   )
 
@@ -5023,7 +5033,7 @@ server <- function(input, output, session) {
 
     freezeReactiveValue(input, "enhanced_keep_terms")
     values$enhanced_keep_key <- paste(values$enhanced_choice_ids, collapse = "\r")
-    updatePickerInput(
+    shinyWidgets::updatePickerInput(
       session,
       "enhanced_keep_terms",
       choices = term_choices,

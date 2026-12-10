@@ -1,5 +1,10 @@
 # EnrichmentAnalysis 更新日志
 
+## v1.5.2 (2026-12-11)
+- 显式指定 `colourpicker::colourInput()`，防止同一 R 会话（如 RStudio 或共享 R 进程）中先加载 `shinyjs` 或后加载遮蔽函数后触发 `colourInput() has been moved to the 'colourpicker' package.` 报错。
+- 为高冲突或非基础包函数补齐显式命名空间前缀：`dplyr::filter`、`shinyWidgets::pickerInput`、`shinyWidgets::updatePickerInput`、`shiny.fluent::IconButton` / `DefaultButton` / `PrimaryButton` / `Text` / `Stack` / `Nav`、`readr::read_csv` / `read_tsv` / `write_csv`、`readxl::read_excel`、`AnnotationDbi::keytypes`、`clusterProfiler::enrichGO` / `enricher`。
+- 新增公开安全的命名空间遮蔽回归测试 [tests/regression_v152.R](tests/regression_v152.R)，验证 `shinyjs` / `filter` 遮蔽场景及版本号一致性；保留原有 Fluent 界面、配色、富集统计方法与输入输出格式。
+
 ## v1.5.1 (2026-10-11)
 - 注释数据库下拉框默认占满所在卡片宽度，减少长名称换行，并保持窄屏自适应。
 - 修复数值分组 `-1` 被误判为上调，支持 `1/+1/+` 和 `-1/-` 的方向识别，保留现有文本别名及 NS 排除规则。

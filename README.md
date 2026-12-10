@@ -2,9 +2,9 @@
 
 R Shiny application for GO/KEGG enrichment analysis and publication-style visualization, with support for custom OrgDb annotation packages commonly used in non-model species projects.
 
-Current version: **v1.5.1** (2026-10-11).
+Current version: **v1.5.2** (2026-12-11).
 
-This release fixes signed numeric group labels, rejects conflicting group assignments, preserves automatic grouping when switching databases, and makes difference bubble filtering and plot downloads consistent. The annotation database selector now fills its card width. See [the changelog](update_log.md) for details.
+This release hardens package namespace resolution by explicitly qualifying `colourpicker::colourInput()`, `dplyr::filter()`, `shinyWidgets`, `shiny.fluent`, `readr`, `readxl`, `AnnotationDbi`, and `clusterProfiler` calls to prevent cross-package masking errors (such as `shinyjs::colourInput()` shadowing in shared R sessions), and adds namespace-masking regression tests. See [the changelog](update_log.md) for details.
 
 ## Gallery
 
@@ -69,6 +69,7 @@ Logic regression tests (no private database configuration required):
 
 ```bash
 Rscript tests/regression_v151.R
+Rscript tests/regression_v152.R
 ```
 
 ## Dataset Configuration
@@ -191,7 +192,7 @@ Please add a license file before distributing this repository publicly.
 
 这是一个用于 GO/KEGG 富集分析和自动绘图的 R Shiny App，支持本地自定义 OrgDb 注释包，适合非模式物种转录组、基因组和功能注释项目。
 
-当前版本：**v1.5.1**（2026-10-11）。本版修复数值分组方向、分组冲突、切换数据库后的自动分组丢失、差异气泡图重复筛选及旧图下载问题，并加宽注释数据库下拉框。详细变更见[更新日志](update_log.md)。
+当前版本：**v1.5.2**（2026-12-11）。本版显式指定 `colourpicker::colourInput()`、`dplyr::filter()` 及 `shinyWidgets`、`shiny.fluent`、`readr`、`readxl`、`AnnotationDbi`、`clusterProfiler` 等包命名空间前缀，避免同一 R 会话加载 `shinyjs` 等包时产生函数遮蔽报错，并补充命名空间遮蔽回归测试。详细变更见[更新日志](update_log.md)。
 
 ## 图形示例
 
@@ -255,6 +256,7 @@ shiny::runApp("富集分析ShinyApp.r")
 
 ```bash
 Rscript tests/regression_v151.R
+Rscript tests/regression_v152.R
 ```
 
 ## 数据库配置
