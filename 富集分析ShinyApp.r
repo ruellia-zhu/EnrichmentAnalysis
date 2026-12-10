@@ -2917,19 +2917,31 @@ app_theme <- bslib::bs_theme(
   "accordion-button-active-color" = "#3F6D68"
 )
 
-ui <- bslib::page_navbar(
-  id = "main_tabs",
-  title = div(
-    class = "brand-title-block",
-    div("GO/KEGG富集分析", class = "brand-title-main"),
-    div("Enrichment Analysis", class = "brand-title-sub")
-  ),
-  window_title = paste0("GO/KEGG富集分析 v", APP_VERSION),
-  theme = app_theme,
-  fillable = FALSE,
-  fluid = TRUE,
-  navbar_options = bslib::navbar_options(bg = "#FAF8F4", theme = "light", underline = FALSE),
+ui <- local({
+  page_navbar_formals <- names(formals(bslib::page_navbar))
+  navbar_args <- list(
+    id = "main_tabs",
+    title = div(
+      class = "brand-title-block",
+      div("GO/KEGG富集分析", class = "brand-title-main"),
+      div("Enrichment Analysis", class = "brand-title-sub")
+    ),
+    window_title = paste0("GO/KEGG富集分析 v", APP_VERSION),
+    theme = app_theme
+  )
+  if ("fillable" %in% page_navbar_formals) navbar_args$fillable <- FALSE
+  if ("fluid" %in% page_navbar_formals) navbar_args$fluid <- TRUE
+  if ("navbar_options" %in% getNamespaceExports("bslib") && "navbar_options" %in% page_navbar_formals) {
+    navbar_args$navbar_options <- getExportedValue("bslib", "navbar_options")(
+      bg = "#FAF8F4", theme = "light", underline = FALSE
+    )
+  } else {
+    if ("bg" %in% page_navbar_formals) navbar_args$bg <- "#FAF8F4"
+    if ("inverse" %in% page_navbar_formals) navbar_args$inverse <- FALSE
+    if ("underline" %in% page_navbar_formals) navbar_args$underline <- FALSE
+  }
 
+  do.call(bslib::page_navbar, c(navbar_args, list(
   header = tagList(
     tags$head(
       tags$link(
@@ -4398,7 +4410,8 @@ ui <- bslib::page_navbar(
 
   bslib::nav_spacer(),
   bslib::nav_item(uiOutput("navbar_status"))
-)
+  )))
+})
 
 server <- function(input, output, session) {
   options(shiny.maxRequestSize = 100*1024^2)

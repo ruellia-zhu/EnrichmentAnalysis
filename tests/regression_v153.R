@@ -140,6 +140,28 @@ log_text <- paste(readLines("update_log.md", encoding = "UTF-8", warn = FALSE), 
 readme_text <- paste(readLines("README.md", encoding = "UTF-8", warn = FALSE), collapse = "\n")
 
 check(!grepl("library(shiny.fluent)", app_text, fixed = TRUE), "library(shiny.fluent) removed from app")
+check(!grepl("bslib::navbar_options(", app_text, fixed = TRUE), "no unguarded bslib::navbar_options() call")
+
+# 5. Legacy bslib (< 0.9.0) fallback compatibility check.
+ui_env_legacy <- new.env(parent = globalenv())
+ui_env_legacy$getNamespaceExports <- function(ns) setdiff(base::getNamespaceExports(ns), "navbar_options")
+ui_env_legacy$species_choices <- c("Example species" = "org.Example.eg.db")
+ui_env_legacy$default_species <- "org.Example.eg.db"
+suppressWarnings({
+  for (sym in c(
+    "APP_VERSION", "CLUSTERPROFILER_VERSION",
+    "%||%", "nature_palette", "enhanced_palette_registry", "enhanced_palette_choices",
+    "app_theme", "ui"
+  )) {
+    matches <- Filter(function(x) is_assignment(x, sym), as.list(expressions))
+    stopifnot(length(matches) == 1L)
+    eval(matches[[1]], ui_env_legacy)
+  }
+})
+legacy_html <- paste(htmltools::renderTags(ui_env_legacy$ui)$html, collapse = "\n")
+check(grepl('id="main_tabs"', legacy_html, fixed = TRUE) &&
+      grepl("brand-title-main", legacy_html, fixed = TRUE),
+      "UI builds cleanly via legacy bslib (< 0.9.0) fallback without navbar_options")
 check(grepl("# version 1.5.3", app_text, fixed = TRUE) &&
       grepl('APP_VERSION <- "1.5.3"', app_text, fixed = TRUE) &&
       grepl('h3("v1.5.3"', app_text, fixed = TRUE),
